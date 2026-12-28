@@ -2,7 +2,7 @@
    Cuida só da pasta do app e dos caches que começam com rsm-. Mudou o app: suba a versão (o cache leva o número dela).
    Versão nova fica esperando: quem manda ativar é o app, parado e sem turno aberto. */
 'use strict';
-const VERSAO = '1.0.1', CASCA_CACHE = 'rsm-' + VERSAO, MAPA_CACHE = 'rsm-mapa';
+const VERSAO = '1.0.2', CASCA_CACHE = 'rsm-' + VERSAO, MAPA_CACHE = 'rsm-mapa';
 const CASCA = ['index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const LIB = ['https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js'];
 const OFM = 'tiles.openfreemap.org';
