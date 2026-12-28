@@ -1,0 +1,866 @@
+<!doctype html>
+<!-- GERADO por scripts/build.js a partir de src/motorista/ e src/comum/voz.js. Não edite aqui. -->
+<html lang="pt-BR" data-tema="dia">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; media-src 'self' data: blob:; worker-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com https://tiles.openfreemap.org https://cdnjs.cloudflare.com https://valhalla1.openstreetmap.de https://router.project-osrm.org; object-src 'none'; base-uri 'none'; form-action 'none';">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0f3b5f">
+<title>Motorista · Estúdio de Rotas</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+/* App do motorista. Vocabulário da sinalização viária brasileira: a próxima manobra é uma placa verde de rodovia e o aviso é o amarelo de advertência; o resto fica quieto.
+   Letra estreita = Roboto Condensed do próprio Android (sans-serif-condensed): nada é baixado. Alvo de toque: 64 px. */
+:root{--fundo:#e8ecef;--cartao:#fff;--tinta:#10202c;--mudo:#475763;--linha:#c5cfd6;--placa:#00693c;--placa-tx:#fff;--aviso:#ffcc00;--aviso-tx:#1b1500;--perigo:#a51c1c;--ok:#0b6b38;--atencao:#8a4b00;--marca:#0f3b5f;--marca-tx:#fff;--seta:#0f3b5f;
+ --estreita:sans-serif-condensed,"Roboto Condensed","Arial Narrow",Arial,sans-serif;--texto:Roboto,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color-scheme:light}
+[data-tema=noite]{--fundo:#07131b;--cartao:#102230;--tinta:#e8f0f5;--mudo:#a9bac6;--linha:#2b4354;--placa:#0a5a39;--perigo:#ff9a90;--ok:#62d597;--atencao:#ffc15e;--marca:#2468a0;--seta:#e8f0f5;color-scheme:dark}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}
+html,body{margin:0;height:100%;overscroll-behavior:none}
+body{background:var(--fundo);color:var(--tinta);font:17px/1.45 var(--texto);transition:background-color 1.5s,color 1.5s;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}h1{font:700 26px/1.15 var(--estreita)}h2{font:700 21px/1.2 var(--estreita)}
+button,input,textarea,select{font:inherit;color:inherit}
+:focus-visible{outline:4px solid var(--aviso);outline-offset:2px}h1:focus{outline:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* ---------- telas (sempre com o veículo parado) ---------- */
+#tela{min-height:100%;max-width:760px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:14px}
+.topo{display:flex;align-items:center;gap:12px;min-height:64px}.topo h1{flex:1;min-width:0;overflow-wrap:break-word}
+.volta{width:64px;height:64px;flex:none;border:0;background:none;border-radius:14px;display:grid;place-items:center}.volta svg{width:30px;height:30px}
+.bt{min-height:64px;padding:12px 18px;border:2px solid var(--linha);border-radius:14px;background:var(--cartao);font-weight:600;font-size:18px;line-height:1.2;text-align:center;touch-action:manipulation}
+.bt.p{background:var(--marca);border-color:var(--marca);color:var(--marca-tx)}.bt.perigo{border-color:var(--perigo);color:var(--perigo)}.bt:disabled{opacity:.55}.bt.largo{width:100%}
+.par{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.bloco{background:var(--cartao);border:1px solid var(--linha);border-radius:16px;padding:16px;display:grid;gap:10px}
+.campo{display:grid;gap:6px;font-weight:600}.campo input,.campo textarea,.campo select{min-height:64px;padding:12px 14px;border:2px solid var(--linha);border-radius:12px;background:var(--fundo);font-size:20px;font-weight:500;width:100%}.campo textarea{min-height:92px}
+.mudo{color:var(--mudo)}.peq{font-size:15px}.erro{color:var(--perigo);font-weight:600}.bom{color:var(--ok);font-weight:600}
+.nota{border:2px solid var(--atencao);background:var(--cartao);border-radius:12px;padding:12px 14px}.nota.mal{border-color:var(--perigo)}.nota.bem{border-color:var(--ok)}
+.fichas{display:flex;flex-wrap:wrap;gap:10px}.ficha{min-height:64px;min-width:64px;padding:8px 18px;border:2px solid var(--linha);border-radius:14px;background:var(--cartao);font:700 21px/1 var(--estreita)}.ficha[aria-pressed=true]{background:var(--marca);border-color:var(--marca);color:var(--marca-tx)}
+.lista{display:grid;gap:10px;list-style:none;margin:0;padding:0}
+.item{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center;width:100%;min-height:76px;padding:12px 16px;text-align:left;border:1px solid var(--linha);border-radius:14px;background:var(--cartao)}
+.item .hora{font:700 27px/1 var(--estreita);font-variant-numeric:tabular-nums}.item b{display:block;font-size:18px}.item span{display:block}
+.selo{display:inline-block;padding:3px 10px;border-radius:999px;border:1.5px solid currentColor;font-size:14px;font-weight:700;white-space:nowrap}
+.estado{display:grid;grid-template-columns:30px minmax(0,1fr);gap:4px 10px;align-items:start}.estado i{font-style:normal;font-weight:700;text-align:center}
+.barra{height:10px;border-radius:5px;background:var(--linha);overflow:hidden}.barra i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.treino{position:sticky;top:0;z-index:5;background:var(--aviso);color:var(--aviso-tx);font:700 17px/1 var(--estreita);padding:10px 16px;text-align:center;margin:-14px -16px 0}
+.tres{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.tres .bt{font-size:16px;padding:8px 6px}
+.fim{margin-top:auto;padding-top:6px;display:grid;gap:12px}
+/* checklist */
+.ck{border:0;margin:0;padding:14px 0;border-bottom:1px solid var(--linha);display:grid;gap:10px}.ck:last-child{border-bottom:0}.ck legend{font-size:19px;font-weight:600;padding:0;margin-bottom:10px;float:left;width:100%}
+.snx{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;clear:both}.snx button{min-height:68px;border:2px solid var(--linha);border-radius:14px;background:var(--fundo);display:grid;place-content:center;gap:2px;font-size:13px;line-height:1.1;padding:6px 4px}.snx b{font:700 26px/1 var(--estreita)}
+.snx [aria-pressed=true]{background:var(--marca);border-color:var(--marca);color:#fff}.snx .n[aria-pressed=true]{background:#a51c1c;border-color:#a51c1c}.snx .x[aria-pressed=true]{background:#ffdf80;border-color:#c98a00;color:#2b1d00}
+.fotos{display:flex;gap:10px;align-items:center}.fotos img{width:84px;height:64px;object-fit:cover;border-radius:10px}
+/* estudo e boletim */
+.pega{display:grid;gap:8px;list-style:none;padding:0;margin:0}.pega li{background:var(--aviso);color:var(--aviso-tx);border-radius:10px;padding:10px 12px;font-weight:600;font-size:16px}
+.fotop{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:14px;background:var(--linha);display:block}.semf{display:grid;place-items:center;color:var(--mudo)}
+.nota10{font:700 76px/1 var(--estreita);font-variant-numeric:tabular-nums}.medidas{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.medidas b{display:block;font:700 28px/1.1 var(--estreita)}
+.camera{width:100%;border-radius:16px;background:#000;aspect-ratio:1;object-fit:cover}
+
+/* ---------- cabine ---------- */
+#cabine{position:fixed;inset:0;display:grid;grid-template-rows:minmax(0,1fr) auto;background:var(--fundo)}
+#palco{position:relative;min-height:0;overflow:hidden}#mapa{position:absolute;inset:0}
+.maplibregl-map{position:relative;overflow:hidden}.maplibregl-canvas-container,.maplibregl-canvas{position:absolute;inset:0}.maplibregl-marker{position:absolute;left:0;top:0;will-change:transform}
+.carro{width:58px;height:58px}.carro svg{width:100%;height:100%;filter:drop-shadow(0 2px 5px rgba(0,0,0,.45))}
+#credito{position:absolute;left:8px;bottom:6px;font-size:11px;color:#1c2a33;background:rgba(255,255,255,.78);padding:1px 6px;border-radius:5px}
+/* a placa: verde de indicação com o filete branco por dentro */
+#placa{position:absolute;left:12px;right:12px;top:max(12px,env(safe-area-inset-top));z-index:2;background:var(--placa);color:var(--placa-tx);border-radius:16px;padding:16px 18px;display:grid;grid-template-columns:76px minmax(0,1fr);gap:4px 16px;align-items:center;box-shadow:inset 0 0 0 4px var(--placa),inset 0 0 0 7px #fff,0 4px 14px rgba(0,0,0,.3)}
+#placa svg{width:76px;height:76px;grid-row:1/3}#placa .dist{font:700 44px/1 var(--estreita);font-variant-numeric:tabular-nums}#placa .rua{font:700 21px/1.15 var(--estreita);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#placa.fora{background:var(--aviso);color:var(--aviso-tx);box-shadow:inset 0 0 0 4px var(--aviso),inset 0 0 0 7px var(--aviso-tx),0 4px 14px rgba(0,0,0,.3)}
+.faixa{position:absolute;left:0;right:0;bottom:0;z-index:2;background:var(--aviso);color:var(--aviso-tx);font:700 17px/1 var(--estreita);padding:9px;text-align:center}
+#hud{position:absolute;inset:0;z-index:1;background:var(--fundo);display:grid;grid-template-rows:minmax(0,1fr) auto auto auto;justify-items:center;align-items:center;text-align:center;padding:max(16px,env(safe-area-inset-top)) 20px 18px;gap:8px}
+#hud svg{width:100%;height:100%;max-height:46vh;color:var(--seta)}#hud .dist{font:700 clamp(64px,19vw,132px)/1 var(--estreita);font-variant-numeric:tabular-nums}#hud .rua{font:700 clamp(23px,6vw,38px)/1.15 var(--estreita);max-width:22ch}
+#painel{background:var(--cartao);border-top:1px solid var(--linha);padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:grid;gap:12px;align-content:start}
+#cabInfo,#cabAcoes{display:grid;gap:10px}
+.prox{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;align-items:start}.prox .nome{font:700 23px/1.15 var(--estreita);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.prox .ref{grid-column:1/-1;font-size:16px;color:var(--mudo);display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}.prox .q{font:700 27px/1 var(--estreita);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+.ritmo{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-weight:600}.ritmo .luz{display:inline-flex;align-items:center;gap:9px;font:700 20px/1 var(--estreita)}.ritmo .luz::before{content:"";width:18px;height:18px;border-radius:50%;background:currentColor}
+.luz.ok{color:var(--ok)}.luz.adiantado{color:var(--atencao)}.luz.atrasado{color:var(--perigo)}
+.proximos{display:none}.acoes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.acoes .bt{font-size:15px;padding:6px 4px;display:grid;place-items:center;gap:3px}.acoes svg{width:26px;height:26px}.acoes .fimv{grid-column:1/-1;font-size:18px}.acoes.tipos{grid-template-columns:repeat(3,1fr)}
+.presa{display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;color:var(--mudo);font-weight:600;font-size:15px}.presa svg{width:22px;height:22px}
+/* tela escura: preta de verdade, só o mínimo aceso */
+#cabine.escura{background:#000;grid-template-rows:minmax(0,1fr)}#cabine.escura #palco{display:grid;place-items:center}#cabine.escura #mapa,#cabine.escura #placa,#cabine.escura #credito,#cabine.escura #hud,#cabine.escura .faixa{display:none}
+#escuro{display:none}#cabine.escura #escuro{display:grid;gap:16px;text-align:center;padding:24px;color:#8c9aa3;max-width:440px}#escuro .dist{font:700 60px/1 var(--estreita);font-variant-numeric:tabular-nums}#escuro .fixo{font-size:15px;border-top:1px solid #24292c;padding-top:16px}
+#cabine.escura #painel{background:#000;border:0;color:#8c9aa3}#cabine.escura .prox,#cabine.escura .ritmo,#cabine.escura .presa,#cabine.escura .proximos{display:none}#cabine.escura .acoes .bt{background:#0c0f11;border-color:#2a3338;color:#9fb0ba}
+
+/* ---------- trava: cobre tudo e engole qualquer toque ---------- */
+#driveLock{position:fixed;inset:0;z-index:9999;pointer-events:all;touch-action:none;background:transparent}
+#driveLock .aviso{display:none}body[data-trava="1"]:not([data-viagem="1"]) #driveLock{background:var(--fundo);display:grid;place-items:center}body[data-trava="1"]:not([data-viagem="1"]) #driveLock .aviso{display:block;text-align:center;padding:24px;max-width:22em}
+body[data-trava="1"]:not([data-viagem="1"]) #tela{visibility:hidden}
+#recado{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:50;margin:0 auto;max-width:560px;background:var(--tinta);color:var(--fundo);border-radius:14px;padding:14px 18px;font-weight:600;text-align:center;pointer-events:none}
+body[data-viagem="1"] #recado{bottom:auto;top:calc(150px + env(safe-area-inset-top))}
+
+/* tablet ou painel deitado: mapa 65%, coluna de pontos 35% */
+@media(min-width:900px) and (orientation:landscape){
+ #cabine{grid-template-rows:none;grid-template-columns:65% 35%}#cabine.escura{grid-template-columns:65% 35%}#cabine.escura #painel{grid-template-rows:none;align-content:end}
+ #painel{border-top:0;border-left:1px solid var(--linha);padding:22px;grid-template-rows:auto minmax(0,1fr) auto;min-height:0;overflow:hidden}
+ #placa{right:auto;width:min(560px,calc(100% - 24px))}.prox .nome{font-size:29px}.prox .ref{-webkit-line-clamp:2}
+ .proximos{display:block;list-style:none;margin:0;padding:0;overflow:hidden;align-self:stretch}.proximos li{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:9px 0;border-top:1px solid var(--linha);font-size:17px}.proximos b{font:700 19px/1.3 var(--estreita);font-variant-numeric:tabular-nums}.proximos span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .acoes{grid-template-columns:repeat(2,1fr)}#hud svg{max-height:44vh}
+ #tela{max-width:920px}}
+@media(max-height:560px) and (orientation:landscape){#cabine{grid-template-rows:none;grid-template-columns:55% 45%}#painel{border-top:0;border-left:1px solid var(--linha);overflow:hidden}#placa{padding:10px 14px;grid-template-columns:52px minmax(0,1fr)}#placa svg{width:52px;height:52px}#placa .dist{font-size:32px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="tela"></main>
+<section id="cabine" hidden aria-label="Navegação da viagem">
+ <div id="palco"><div id="mapa"></div><div id="placa" hidden></div><div id="hud" hidden></div><div id="escuro"></div><div id="cabFaixa"></div><div id="credito">© OpenMapTiles © OpenStreetMap</div></div>
+ <aside id="painel"><div id="cabInfo"></div><ol id="cabProx" class="proximos"></ol><div id="cabAcoes"></div></aside>
+</section>
+<div id="recado" role="status" aria-live="polite" hidden></div>
+<div id="driveLock" hidden><div class="aviso"><h1>Veículo em movimento</h1><p>A tela volta quando você parar. O que foi preenchido está guardado.</p></div></div>
+<noscript>Ligue o JavaScript para usar o app do motorista.</noscript>
+<script>
+/*VOZ-INI*/
+/* ===================== Voz em português — fonte única (src/comum/voz.js) =====================
+ O build copia este arquivo, sem mudar nada, para dentro dos apps de celular (entre os marcadores VOZ-INI e VOZ-FIM). Edite só aqui.
+ Sem dependências. Nunca lê português com voz de outro idioma: sem voz em português ficam os sons curtos e o texto na tela.
+ Voz.iniciar({pref,aoTexto}) · vozes() · falar(texto,{prio,ttl,id,pos}) · som(nome) · calar() · testar(uri) · estado() · texto(t) · dist(m) · passo(m,kmh,raio) */
+const Voz=(function(){'use strict';
+ const G=typeof globalThis!=='undefined'?globalThis:window,TTL=[6000,8000,15000,20000],SOM=['atencao','atencao','chegada','ok'],MAX=160,JUNTA=150;
+ let P={on:false,voz:'',vol:1,vel:1},aoTexto=null,Q=[],cur=null,tok=0,tm=0,bt=0,pronto=false,ctx=null,solto=false,MOT='',ruim={};
+ const syn=()=>G.speechSynthesis&&G.SpeechSynthesisUtterance?G.speechSynthesis:null,lim=(v,a,b,d)=>{v=+v;return isFinite(v)&&v?Math.min(b,Math.max(a,v)):d;};
+ /* ---------- normalizador: o que está escrito → o que se fala ---------- */
+ /* inverso das abreviações do Estúdio (10_state: TYPE_ABBR e TITLE_ABBR) + as que aparecem nos cadastros; o teste confere ida e volta */
+ const TIPO={'Marg.':'Marginal','R.':'Rua','Av.':'Avenida','Tv.':'Travessa','Trav.':'Travessa','Pç.':'Praça','Pça.':'Praça','Pc.':'Praça','Rod.':'Rodovia','Al.':'Alameda','Estr.':'Estrada'};
+ const TIT={'Dra.':'Doutora','Dr.':'Doutor','Ver.':'Vereador','Profa.':'Professora','Prof.':'Professor','Cel.':'Coronel','Pe.':'Padre','N. Sra.':'Nossa Senhora','N. S.':'Nossa Senhora','Sra.':'Senhora','Sr.':'Senhor','Sto.':'Santo','Sta.':'Santa','Pres.':'Presidente','Gov.':'Governador','Dep.':'Deputado','Eng.':'Engenheiro','Cap.':'Capitão','Gen.':'General','Mons.':'Monsenhor','Sen.':'Senador','Maj.':'Major','Ten.':'Tenente','Sgt.':'Sargento','Jd.':'Jardim','Res.':'Residencial','Cond.':'Condomínio','Esc.':'Escola'};
+ const rx=k=>k.replace(/\./g,'\\.').replace(/ /g,'\\s*'),par=T=>Object.keys(T).map(k=>[rx(k)+'|'+rx(k.toUpperCase()),T[k]]);
+ /* o tipo da via só no começo ou depois de separador/preposição (“João R. Silva” não vira “Rua Silva”); o título só antes de uma palavra */
+ const RT=par(TIPO).map(([k,v])=>[new RegExp('(^|[,;:(/·–—-]\\s*|\\s(?:com|na|da|e|pela|até|x)\\s+)(?:'+k+')\\s*(?=[\\p{L}\\d])','gu'),v]),RI=par(TIT).map(([k,v])=>[new RegExp('(^|[^\\p{L}\\d])(?:'+k+')\\s*(?=\\p{L})','gu'),v]);
+ const U='zero um dois três quatro cinco seis sete oito nove dez onze doze treze quatorze quinze dezesseis dezessete dezoito dezenove'.split(' '),D='  vinte trinta quarenta cinquenta sessenta setenta oitenta noventa'.split(' '),C=' cento duzentos trezentos quatrocentos quinhentos seiscentos setecentos oitocentos novecentos'.split(' '),ORD=' primeiro segundo terceiro quarto quinto sexto sétimo oitavo nono décimo'.split(' ');
+ function num(n,f){n=Math.round(+n);if(!isFinite(n)||n<0||n>999999)return String(n);
+  if(n<20)return f&&n===1?'uma':f&&n===2?'duas':U[n];if(n<100)return D[n/10|0]+(n%10?' e '+num(n%10,f):'');if(n===100)return'cem';
+  if(n<1000)return(f&&n>=200?C[n/100|0].replace(/os$/,'as'):C[n/100|0])+(n%100?' e '+num(n%100,f):'');
+  const k=n/1000|0,r=n%1000;return(k===1?'mil':num(k,f)+' mil')+(r?(r<100||r%100===0?' e ':' ')+num(r,f):'');}
+ const val=s=>+String(s).replace(/\.(?=\d{3}\b)/g,'').replace(',','.');
+ const km=s=>{const m=Math.round(val(s)*1000),k=m/1000|0,r=m%1000;return k?num(k)+(k===1?' quilômetro':' quilômetros')+(r?' e '+num(r):''):num(m)+' metros';};
+ const hora=(h,m)=>{h=+h;m=+m;if(!m)return h===0?'meia-noite':h===12?'meio-dia':num(h,true)+(h===1?' hora':' horas');return(h===0?'meia-noite':num(h,true))+' e '+num(m);};
+ const FEM='(?=\\s+(?:paradas?|viage(?:m|ns)|linhas?|horas?|pessoas?|ruas?|vez(?:es)?|quadras?|vistorias?|entradas?|saídas?)(?![\\p{L}]))',UF='BR|AC|AL|AM|AP|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO|LMG|AMG';
+ const R={fem:new RegExp('\\b(\\d{1,6})\\b'+FEM,'gu'),rod:new RegExp('\\b('+UF+')[- ]?(\\d{2,3})\\b','g')};
+ function texto(t){let s=' '+String(t==null?'':t).replace(/\p{Extended_Pictographic}|[\uFE0F\u200D*_#|<>]/gu,' ').replace(/\bP\d{4}\b/g,' ')+' ';s=s.replace(/\s+/g,' ').replace(/^[\s·–—:,-]+/,'');
+  for(let i=0;i<2;i++)for(const[re,v]of RT)s=s.replace(re,(_,a)=>a+v+' ');for(const[re,v]of RI)s=s.replace(re,(_,a)=>a+v+' ');
+  return s.replace(R.rod,(_,u,n)=>u.split('').join(' ')+' '+(n[0]==='0'?'zero '+num(n):num(n)))
+   .replace(/\b(\d[\d.]*(?:,\d+)?)\s*km\/h\b/gi,(_,n)=>num(val(n))+' quilômetros por hora').replace(/\b(\d[\d.]*(?:,\d+)?)\s*km\b/gi,(_,n)=>km(n)).replace(/\bkm\s+(?=\d)/gi,'quilômetro ')
+   .replace(/\b(\d[\d.]*(?:,\d+)?)\s*(?:m|metros?)\b(?![²³])/g,(_,n)=>num(val(n))+(Math.round(val(n))===1?' metro':' metros'))
+   .replace(/\b([01]?\d|2[0-3])(?::|h)([0-5]\d)\b(?:\s*h\b)?/g,(_,h,m)=>hora(h,m)).replace(/\b(\d{1,3})\s*min\b/g,(_,n)=>num(n)+(+n===1?' minuto':' minutos'))
+   .replace(/\bn[º°o]\.?\s*(?=\d)/gi,'número ').replace(/\b(\d{1,2})º/g,(a,n)=>ORD[+n]||a).replace(/\bADM\b/g,'Administrativo').replace(/\bs\/n\b/gi,'sem número').replace(/\bc\/\s*/g,'com ').replace(/\bp\/\s*/g,'para ')
+   .replace(R.fem,(_,n)=>num(n,true)).replace(/\b(\d{1,3}(?:\.\d{3})+|\d{1,6})(?:,(\d{1,2}))?\b/g,(_,a,d)=>num(val(a))+(d?' vírgula '+(d[0]==='0'?'zero ':'')+num(d):''))
+   .replace(/\p{L}+/gu,w=>w.length>4&&w===w.toUpperCase()?w[0]+w.slice(1).toLowerCase():w)
+   .replace(/\s*[–—·;/]\s*|\s+-\s+/g,', ').replace(/&/g,' e ').replace(/\s+([,.:!?])/g,'$1').replace(/,(?:\s*,)+/g,',').replace(/\s+/g,' ').replace(/^[\s,.:]+|[\s,:]+$/g,'');}
+ /* distância para falar: de 50 em 50 m acima de 200 m; de 10 em 10 abaixo */
+ const dist=m=>m>=975?(Math.round(m/100)/10).toLocaleString('pt-BR')+' km':(m>200?Math.round(m/50)*50:Math.max(10,Math.round(m/10)*10))+' m';
+ /* cadência: 0 longe · 1 = 400 m (800 m acima de 70 km/h) · 2 = 100 m · 3 = chegou */
+ const passo=(m,kmh,raio)=>m<=(raio||30)?3:m<=100?2:m<=(kmh>70?800:400)?1:0;
+ const curto=s=>{if(s.length<=MAX)return s;const a=s.slice(0,MAX+1),k=Math.max(a.lastIndexOf('. '),a.lastIndexOf(', '));return a.slice(0,k>MAX/2?k:a.lastIndexOf(' ')).replace(/[\s,.]+$/,'');};
+ /* ---------- escolha da voz ---------- */
+ const lg=v=>String(v.lang||'').toLowerCase().replace(/_/g,'-').replace(/^por\b/,'pt').replace(/-bra\b/,'-br');
+ function vozes(){const s=syn(),off=G.navigator&&G.navigator.onLine===false;let L=[];try{L=s?Array.from(s.getVoices()||[]):[];}catch(e){}
+  return L.filter(v=>/^pt(-|$)/.test(lg(v))).map(v=>{const br=lg(v).startsWith('pt-br'),nat=/natural|neural|online|enhanced|premium|siri/i.test(v.name+' '+v.voiceURI),id=v.voiceURI||v.name,esc=!!P.voz&&P.voz===id;
+   return{v,id,nome:v.name,lang:v.lang,local:!!v.localService,ok:(!off||!!v.localService)&&!(ruim[id]>Date.now()),nota:(esc?1000:0)+(br?100:20)+(nat?40:0)+(v.localService?30:0),motivo:[esc&&'escolhida por você',br?'português do Brasil':'outro português',nat&&'voz natural',v.localService?'funciona sem internet':'precisa de internet'].filter(Boolean).join(' · ')};})
+   .sort((a,b)=>b.ok-a.ok||b.nota-a.nota||a.nome.localeCompare(b.nome));}
+ const voz=()=>{const x=vozes()[0];return x&&x.ok?x:null;};
+ function estado(){const v=voz(),off=G.navigator&&G.navigator.onLine===false,A=!!(G.AudioContext||G.webkitAudioContext);let st='pronta',motivo=v?v.nome+' · '+v.motivo:'';
+  if(!v){st=A?'so-som':'muda';motivo=!syn()?'este navegador não fala; ficam os sons e o texto':off?'sem internet e sem voz em português no aparelho; ficam os sons e o texto':'não há voz em português neste aparelho; ficam os sons e o texto';}
+  if(!P.on){st='muda';motivo='voz desligada';}else if(MOT&&st==='pronta')motivo=MOT;return{st,motivo,voz:v?v.id:'',falando:!!cur,fila:Q.length};}
+ /* precisa de um toque da pessoa: é o que libera o áudio no iPhone e no Chrome */
+ function iniciar(o){o=o||{};if(o.pref)P={...P,...o.pref,vol:lim(o.pref.vol,.1,1,1),vel:lim(o.pref.vel,.6,1.6,1)};if(o.aoTexto)aoTexto=o.aoTexto;const s=syn();
+  try{const A=G.AudioContext||G.webkitAudioContext;ctx=ctx||(A?new A():null);if(ctx&&ctx.state==='suspended')ctx.resume();}catch(e){}
+  if(s&&!solto){solto=true;try{const u=new G.SpeechSynthesisUtterance('');u.volume=0;s.speak(u);}catch(e){}}
+  if(!P.on)calar();if(pronto||!s||vozes().length){pronto=true;bomba();return Promise.resolve(estado());}
+  /* a lista de vozes pode chegar depois da abertura: escuta o aviso e confere de novo por 3 s */
+  return new Promise(res=>{let n=0,t=0;const fim=()=>{clearInterval(t);s.removeEventListener&&s.removeEventListener('voiceschanged',ver);pronto=true;bomba();res(estado());},ver=()=>{if(vozes().length||++n>=12)fim();};s.addEventListener&&s.addEventListener('voiceschanged',ver);t=setInterval(ver,250);});}
+ /* ---------- fila: 0 crítica · 1 manobra · 2 ponto · 3 informação; o menor número interrompe o maior ---------- */
+ function falar(t,o){o=o||{};t=String(t==null?'':t).trim();if(!P.on||!t)return false;const prio=Math.min(3,Math.max(0,o.prio==null?3:o.prio|0)),it={t,prio,id:o.id||'',pos:o.pos==null?null:+o.pos,exp:Date.now()+(o.ttl||TTL[prio])};
+  if(it.id){if(cur&&cur.id===it.id)return false;Q=Q.filter(x=>x.id!==it.id);}
+  /* dois eventos a menos de 150 m viram uma frase só */
+  const a=it.pos==null||!prio?null:Q.find(x=>x.pos!=null&&x.prio&&!x.dois&&Math.abs(x.pos-it.pos)<JUNTA);
+  if(a){const[x,y]=a.pos<=it.pos?[a,it]:[it,a],j=x.t.replace(/[.!\s]+$/,'')+' e, em seguida, '+y.t[0].toLowerCase()+y.t.slice(1);if(texto(j).length<=MAX){Object.assign(a,{t:j,prio:Math.min(a.prio,prio),exp:Math.min(a.exp,it.exp),pos:x.pos,dois:true});return fura(a);}}
+  Q.push(it);return fura(it);}
+ function fura(it){Q.sort((a,b)=>a.prio-b.prio);if(cur&&it.prio<cur.prio)corta();bomba();return true;}
+ function corta(){tok++;clearTimeout(tm);cur=null;try{syn()&&syn().cancel();}catch(e){}}
+ function calar(){Q=[];corta();}
+ function bomba(){if(cur||bt||!pronto)return;bt=setTimeout(()=>{bt=0;prox();},40);}
+ function fim(k){if(k!==tok||!cur)return;clearTimeout(tm);cur=null;bomba();}
+ function prox(){if(cur)return;const n=Date.now();Q=Q.filter(x=>x.exp>n);const it=Q.shift();if(!it)return;try{aoTexto&&aoTexto(it.t,it.prio);}catch(e){}
+  const v=voz(),k=++tok;cur=it;if(!v){som(SOM[it.prio]);tm=setTimeout(()=>fim(k),700);return;}diz(curto(texto(it.t)),v,k);}
+ function diz(t,v,k){const s=syn(),u=new G.SpeechSynthesisUtterance(t);u.voice=v.v;u.lang=v.v.lang;u.rate=P.vel;u.volume=P.vol;if(cur)cur.u=u;/* a referência evita que o Chrome descarte a fala antes do fim */
+  u.onend=()=>{MOT='';fim(k);};u.onerror=e=>{const x=e&&e.error;if(x==='not-allowed')MOT='toque em “Testar voz” para liberar o áudio';else if(/network|unavailable|failed/.test(x||''))ruim[v.id]=Date.now()+300000;fim(k);};
+  try{s.resume&&s.resume();s.speak(u);}catch(e){fim(k);return;}
+  tm=setTimeout(()=>{if(k===tok&&cur){try{s.cancel();}catch(e){}fim(k);}},3000+t.length*110/P.vel);}/* vigia: navegador que não avisa o fim não prende a fila */
+ /* fala a frase de teste na hora (dentro do toque), mesmo com a voz desligada; uri vazio = a melhor voz */
+ function testar(uri){calar();const L=vozes(),v=L.find(x=>x.id===uri)||voz();if(!v){som('chegada');return false;}cur={t:'',prio:3,id:'teste'};diz(texto('Próximo ponto: R. Ver. João da Silva, 130, em 350 m. Programado 05:40.'),v,++tok);return true;}
+ /* ---------- sons curtos gerados no aparelho (sem arquivo e sem internet): [frequência, início, duração] ---------- */
+ const NOTAS={atencao:[[880,0,.14],[880,.2,.14],[1175,.4,.2]],chegada:[[659,0,.14],[988,.16,.28]],ok:[[1047,0,.12]],erro:[[233,0,.2],[196,.24,.32]]};
+ function som(n){if(!ctx||!NOTAS[n])return false;try{const t=ctx.currentTime+.01;for(const[f,a,d]of NOTAS[n]){const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+a);g.gain.exponentialRampToValueAtTime(Math.max(.001,.35*P.vol),t+a+.02);g.gain.exponentialRampToValueAtTime(.0001,t+a+d);o.connect(g);g.connect(ctx.destination);o.start(t+a);o.stop(t+a+d+.03);}return true;}catch(e){return false;}}
+ return{iniciar,vozes,falar,som,calar,testar,estado,texto,dist,passo};
+})();
+/*VOZ-FIM*/
+</script>
+<script>
+'use strict';
+/* ===================== Núcleo do app do motorista (src/motorista/nucleo.js) =====================
+ Contas puras: sem tela, sem rede e sem relógio próprio (a hora sempre entra como argumento). Os testes rodam este arquivo sozinho no Node.
+ Regras em SISTEMA_MOTORISTA_GATE0.md: trava §4.3, treino §4.5, checklist §4.6, mapa §4.7, KM §6.4, telemetria §7.1. */
+
+/* ---------- geometria ---------- */
+const RAD=Math.PI/180;
+const valeLL=p=>!!p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180;
+function distM(a,b){const x=Math.sin((b.lat-a.lat)*RAD/2),y=Math.sin((b.lon-a.lon)*RAD/2);return 12742017.6*Math.asin(Math.min(1,Math.sqrt(x*x+Math.cos(a.lat*RAD)*Math.cos(b.lat*RAD)*y*y)));}
+/* polyline6 ⇄ [[lat,lon]] (o mesmo formato do pacote e do Estúdio) */
+function dec6(s){const g=[];let i=0,a=0,b=0;const n=()=>{let r=0,k=0,c;do{c=s.charCodeAt(i++)-63;r|=(c&31)<<k;k+=5;}while(c>=32&&i<s.length);return r&1?~(r>>1):r>>1;};s=String(s||'');while(i<s.length){a+=n();b+=n();g.push([a/1e6,b/1e6]);}return g;}
+function enc6(g){let o='',pa=0,pb=0;const e=v=>{v=v<0?~(v<<1):v<<1;let r='';while(v>=32){r+=String.fromCharCode((32|(v&31))+63);v>>=5;}return r+String.fromCharCode(v+63);};for(const[x,y]of g){const a=Math.round(x*1e6),b=Math.round(y*1e6);o+=e(a-pa)+e(b-pb);pa=a;pb=b;}return o;}
+function mkLinha(g){const cum=[0];for(let i=1;i<g.length;i++)cum[i]=cum[i-1]+distM({lat:g[i-1][0],lon:g[i-1][1]},{lat:g[i][0],lon:g[i][1]});return{g,cum,L:g.length>1?cum.at(-1):0};}
+/* 1º trecho que termina depois de s */
+function segDe(G,s){let a=1,b=G.g.length-1;while(a<b){const m=(a+b)>>1;if(G.cum[m]<s)a=m+1;else b=m;}return a;}
+function noMetro(G,s){s=Math.max(0,Math.min(G.L,s));const i=segDe(G,s),d=G.cum[i]-G.cum[i-1],t=d?(s-G.cum[i-1])/d:0,a=G.g[i-1],b=G.g[i];return{lat:a[0]+t*(b[0]-a[0]),lon:a[1]+t*(b[1]-a[1])};}
+const rumoAB=(a,b)=>(Math.atan2((b.lon-a.lon)*Math.cos((a.lat+b.lat)/2*RAD),b.lat-a.lat)/RAD+360)%360;
+const giro=(a,b)=>((b-a+540)%360+360)%360-180;
+const rumoEm=(G,s,f=25)=>s+f<=G.L?rumoAB(noMetro(G,s),noMetro(G,s+f)):rumoAB(noMetro(G,Math.max(0,G.L-f)),noMetro(G,G.L));
+/* projeção de p no trecho i, com o metro da linha preso a [de, ate] */
+function projSeg(G,p,i,de,ate){const a=G.g[i-1],b=G.g[i],k=Math.cos(p.lat*RAD)*111320,K=110540,ax=(a[1]-p.lon)*k,ay=(a[0]-p.lat)*K,dx=(b[1]-a[1])*k,dy=(b[0]-a[0])*K,L2=dx*dx+dy*dy,D=G.cum[i]-G.cum[i-1];
+ let t=L2?-(ax*dx+ay*dy)/L2:0,t0=D?(de-G.cum[i-1])/D:0,t1=D?(ate-G.cum[i-1])/D:1;t=Math.max(0,t0,Math.min(1,t1,t));return{d:Math.hypot(ax+t*dx,ay+t*dy),s:G.cum[i-1]+t*D};}
+/* lugar mais perto da linha inteira (ou de uma parte) */
+function maisPerto(G,p,de=0,ate=G.L){let b=null;if(!G.L)return b;for(let i=segDe(G,de);i<G.g.length&&G.cum[i-1]<=ate;i++){const q=projSeg(G,p,i,de,ate);if(!b||q.d<b.d)b=q;}return b;}
+/* avanço no traçado: procura só à frente, numa janela do tamanho do que o ônibus andou. Entre dois lugares possíveis (a linha passa duas vezes na rua)
+   ganha o que combina com a distância andada. Nunca volta. null = fora da linha */
+const NA_LINHA=50;
+/* depois de uma falha de GPS (seg = segundos sem sinal) a distância em linha reta engana: a janela vai até onde 90 km/h chegaria */
+function avanca(G,s0,p,anda,seg=0){const de=Math.max(0,s0-30),ate=Math.min(G.L,s0+Math.max(250,anda*1.6+150,seg*25+150)),peso=seg?.03:.15;let b=null;
+ for(let i=segDe(G,de);i<G.g.length&&G.cum[i-1]<=ate;i++){const q=projSeg(G,p,i,de,ate);if(q.d>NA_LINHA)continue;q.c=q.d+Math.abs(q.s-s0-anda)*peso;if(!b||q.c<b.c)b=q;}return b;}
+
+/* ---------- hora ---------- */
+const hMin=t=>{const m=/^(\d{1,2}):(\d{2})$/.exec(t||'');return m?+m[1]*60+ +m[2]:null;};
+const minH=m=>{const r=((Math.round(m)%1440)+1440)%1440;return String(r/60|0).padStart(2,'0')+':'+String(r%60).padStart(2,'0');};
+const minDe=ms=>{const d=new Date(ms);return d.getHours()*60+d.getMinutes()+d.getSeconds()/60;};
+/* minutos entre o real e o previsto (positivo = atrasado), inclusive na virada da noite */
+const difMin=(real,prev)=>((real-prev+2160)%1440+1440)%1440-720;
+const diaDe=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+function novoId(ms,rnd){const d=new Date(ms),p=n=>String(n).padStart(2,'0');return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'-'+p(d.getHours())+p(d.getMinutes())+'-'+rnd.replace(/[^A-Za-z0-9]/g,'').slice(0,12);}
+
+/* ---------- Trava Absoluta Anti-DMS (§4.3) ---------- */
+/* leitura = {t,lat,lon,v (km/h ou null),acc} · null = passou um segundo sem leitura · {volta:true} = o app voltou do segundo plano.
+   Na dúvida, com viagem ativa, trava. */
+const TRAVA={vai:5,para:3,seg:5000,n:3,idade:3000,perdido:10000,acc:50};
+const travaNova=(agora,viagem=false)=>({e:'PARADO',viagem,ini:0,n:0,ult:null,tl:agora});
+function travaPasso(estado,leitura,agora){const S={...estado},trava=()=>{S.e='EM_MOVIMENTO';S.ini=0;S.n=0;return S;};
+ if(leitura&&leitura.volta){S.ult=null;S.tl=agora;return S.viagem?trava():S;}
+ if(!leitura||!valeLL(leitura)){if(agora-S.tl<=TRAVA.perdido)return S;if(S.viagem)return trava();S.e='PARADO';S.ini=0;S.n=0;return S;}
+ const u=S.ult,acc=Number.isFinite(leitura.acc)?leitura.acc:0,dt=u?(leitura.t-u.t)/1000:0;let v=Number.isFinite(leitura.v)&&leitura.v>=0?leitura.v:null;
+ /* sem velocidade no aparelho: distância ÷ tempo entre as duas últimas. Fora de viagem (garagem) só conta o que passa da imprecisão, senão o ruído travaria o checklist */
+ if(v==null&&u&&dt>=.5){const d=distM(u,leitura);v=!S.viagem&&d<=Math.max(acc,u.acc||0)?0:d/dt*3.6;}
+ if(u&&leitura.t<=u.t&&leitura.t!==agora)return S;
+ S.ult={t:leitura.t,lat:leitura.lat,lon:leitura.lon,acc};S.tl=agora;if(v==null)return S;S.v=v;
+ if(v>TRAVA.vai)return trava();
+ if(v>TRAVA.para){S.ini=0;S.n=0;return S;}
+ if(acc>TRAVA.acc)return S;
+ if(!S.n){S.ini=leitura.t;S.n=1;}else S.n++;
+ if(S.e==='EM_MOVIMENTO'&&S.n>=TRAVA.n&&leitura.t-S.ini>=TRAVA.seg&&agora-leitura.t<=TRAVA.idade)S.e='PARADO';
+ return S;}
+
+/* ---------- viagem: preparo ---------- */
+/* junta o que o pacote traz numa forma só. ext = extensão valendo hoje (outro traçado e outros pontos) */
+function preparaViagem(T,pac,ext){const S=(ext?ext.S:T.S)||[],G=mkLinha(dec6((ext?ext.line:T.line)||'')),P=[];let last=0,pt=null;
+ for(const x of S){const q=pac.P[x.p]||{},ll=q.ll||[NaN,NaN],p={p:x.p,n:q.n||'Ponto',r:q.r||'',dica:q.dica||'',s:q.s||'',asp:q.asp||[],rest:q.rest||[],f:q.f?1:0,term:q.t?1:0,lat:+ll[0],lon:+ll[1],hr:x.t||''};
+  /* extensão não traz o metro de cada ponto: sai da própria linha, sempre para a frente */
+  let m=x.m!=null&&!ext?x.m*1000:null;if(m==null&&G.L&&valeLL(p)){const a=maisPerto(G,p,last,Math.min(G.L,last+15000));m=a?a.s:last;}p.pm=last=G.L?Math.min(G.L,Math.max(last,m||0)):0;
+  let t=hMin(x.t);if(t!=null){while(pt!=null&&t<pt-1)t+=1440;pt=t;}p.t=t;P.push(p);}
+ const cer=(pac.cercas||[]).filter(c=>(T.cer||[]).includes(c.id)&&Array.isArray(c.ring)&&c.ring.length>2).map(c=>({id:c.id,nome:c.nome||'Trecho com atenção',ring:c.ring,s:cercaNo(G,c.ring,60)}));
+ return{id:T.id,dir:T.dir,t0:ext?P[0]?.hr||'':T.t0,t1:ext?P.at(-1)?.hr||'':T.t1,sv:T.sv||'',li:T.li||P[0]?.n||'',lf:T.lf||P.at(-1)?.n||'',est:T.est?1:0,ext:ext?ext.k:'',extN:ext?ext.n:'',lsig:ext?'extensao':T.lsig||'',G,P,man:(ext?manGeom(G):(T.man||[]).map(m=>({...m,m:m.m*1000}))).filter(m=>m.m<=G.L+50),oc:(T.oc||[]).map(o=>({k:o.k,g:dec6(o.line)})),cer};}
+/* extensão que vale no dia: d = {'AAAA-MM': [dias] | null}; null = o mês inteiro */
+const extHoje=(T,ms)=>(T.x||[]).filter(x=>{const d=diaDe(ms),m=x.d&&x.d[d.slice(0,7)];return x.d&&Object.prototype.hasOwnProperty.call(x.d,d.slice(0,7))&&(m===null||(Array.isArray(m)&&m.map(Number).includes(+d.slice(8))));});
+/* 1º metro da linha a até `r` m da cerca (ou dentro dela); null = longe */
+function dentro(p,ring){let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const[xi,yi]=ring[i],[xj,yj]=ring[j];if((yi>p.lat)!==(yj>p.lat)&&p.lon<(xj-xi)*(p.lat-yi)/(yj-yi)+xi)c=!c;}return c;}
+function cercaNo(G,ring,r){if(!G.L)return null;const F=mkLinha([...ring,ring[0]].map(([x,y])=>[y,x]));for(let s=0;s<=G.L;s+=20){const p=noMetro(G,s);if(dentro(p,ring)||(maisPerto(F,p)?.d??1e9)<=r)return s;}return null;}
+/* manobras pela própria linha (extensão e caminho de volta): ângulo 25 m antes e 25 m depois; curvas a menos de 30 m viram uma. A mesma regra da reserva do Estúdio */
+function manGeom(G){const o=[];if(!G.L)return o;for(let i=1;i<G.g.length-1;i++){const s=G.cum[i];if(s<10||G.L-s<10)continue;const v=giro(rumoAB(noMetro(G,s-25),noMetro(G,s)),rumoAB(noMetro(G,s),noMetro(G,s+25)));if(Math.abs(v)<25)continue;const u=o.at(-1);if(u&&s-u.s<30){if(Math.abs(v)>Math.abs(u.v)){u.v=v;u.s=s;}}else o.push({s,v});}
+ return[...o.map(({s,v})=>{const a=Math.abs(v),l=v>0?'dir':'esq';return{k:a>160?'retorno':a>120?'forte_'+l:a>60?l:'leve_'+l,m:s};}),{k:'chegada',m:G.L}];}
+
+/* ---------- viagem: telemetria (§7.1) ---------- */
+/* V guarda só dado simples (vai para o banco do aparelho a cada poucos segundos e sobrevive a app fechado) */
+const viagemNova=(T,ini)=>({v:1,ini,s:null,and:0,ent:null,P:T.P.map(p=>({p:p.p,st:'',che:0,sai:0,par:0,dm:null})),u:null,anc:null,km:0,kmLac:0,kmOc:0,cob:0,sem:0,s0:0,desv:[],dAb:null,fora:null,foras:[],lac:[],bur:[],cand:null,r:{g:[],t:[],v:[]},oc:[],trava:{ativ:0,toques:0},pulos:0,oculto:false,d:null,h:[]});
+const feito=st=>st==='parou'||st==='passou';
+const MIN_PARADO=5;   /* segundos: menos que isso é passar devagar */
+function rastroPoe(V,L,v){const r=V.r;if(r.t.at(-1)===L.t)return;r.g.push([+L.lat.toFixed(6),+L.lon.toFixed(6)]);r.t.push(L.t);r.v.push(Math.round(v));}
+/* uma leitura do GPS. Devolve o que aconteceu: chegou, saiu, feito, pulado, fora, voltou, gps_voltou. C = {raio, desvio} */
+function viagemPasso(T,V,L,C){const ev=[],u=V.u;if(!valeLL(L)||(u&&L.t<=u.t))return ev;if(L.acc>60)return ev;/* leitura ruim não mede nada; se durar, vira falha de GPS */
+ const dt=u?(L.t-u.t)/1000:0,dd=u?distM(u,L):0;
+ /* salto impossível (mais de 180 km/h): espera confirmar */
+ if(u&&dd>60&&dd/Math.max(dt,.2)>50&&V.pulos<4){V.pulos++;return ev;}V.pulos=0;
+ /* aparelho sem velocidade: média dos últimos 5 s, para o ruído de quem está parado não virar movimento */
+ V.h=(V.h||[]).filter(h=>L.t-h.t<=5000);const h0=V.h[0]||u,v=Number.isFinite(L.v)&&L.v>=0?L.v:h0?distM(h0,L)/Math.max(.5,(L.t-h0.t)/1000)*3.6:0,buraco=!!u&&dt>10,G=T.G;V.h.push({t:L.t,lat:L.lat,lon:L.lon});
+ if(!u&&(L.t-V.ini)/1000>10)V.lac.push({ini:V.ini,fim:L.t,por:V.oculto?'oculto':'sem_gps'});
+ if(buraco){V.lac.push({ini:u.t,fim:L.t,por:V.oculto?'oculto':'sem_gps'});V.kmLac+=dd;rastroPoe(V,u,u.v);ev.push({e:'gps_voltou',s:dt});}V.oculto=!!L.oculto;
+ /* KM: só soma deslocamento de verdade (12 m), senão o ruído de quem está parado viraria quilômetro */
+ if(!V.anc)V.anc=L;const da=distM(V.anc,L);if(da>=12||buraco){V.km+=da;if(V.s==null||feito(V.P.at(-1).st))V.kmOc+=da;V.anc={lat:L.lat,lon:L.lon};}
+ const n=V.r.t.length,ug=V.r.g.at(-1);if(!n||buraco||L.t-V.r.t[n-1]>=15000||distM({lat:ug[0],lon:ug[1]},L)>=15)rastroPoe(V,L,v);
+ V.u={t:L.t,lat:L.lat,lon:L.lon,v,acc:L.acc||0,hd:L.hd};
+ const p0=T.P[0],nada=!V.P.some(p=>feito(p.st)||p.st==='aqui');
+ if(G.L){const perto=maisPerto(G,L);V.d=perto.d;
+  if(nada&&p0&&valeLL(p0)&&distM(L,p0)<=C.raio&&(V.s==null||V.s>p0.pm+C.raio)){/* chegou ao 1º ponto: a viagem começa aqui, mesmo que o ocioso tenha passado por cima da linha */Object.assign(V,{s:p0.pm,s0:p0.pm,and:0,desv:[],dAb:null,fora:null,foras:[],bur:[],cob:0,sem:0,kmOc:V.km});for(const p of V.P)p.st='';}
+  else if(V.s==null){/* ainda sem o 1º ponto: só entra na linha quem anda 300 m para a frente em cima dela */
+   const e=V.ent,q=e?avanca(G,e.s,L,dd):null;if(q&&q.s>=e.s-5&&!buraco)e.s=Math.max(e.s,q.s);else V.ent=perto.d<=40?{s0:perto.s,s:perto.s}:null;if(V.ent&&V.ent.s-V.ent.s0>=300){V.s=V.ent.s;V.s0=V.ent.s0;V.and=0;V.ent=null;}}
+  else{V.and+=dd;let q=avanca(G,V.s,L,V.and,buraco?dt:0);
+   if(!q&&V.fora){/* atalho: reaparece na linha bem mais adiante. Só vale depois de 3 leituras andando para a frente, para não confundir com um cruzamento */const z=maisPerto(G,L,V.s,G.L),c=V.cand;if(z&&z.d<=30){V.cand=c&&z.s>c.s&&z.s-c.s<=dd*1.6+15?{s:z.s,n:c.n+1}:{s:z.s,n:1};if(V.cand.n>=3)q=z;}else V.cand=null;}
+   if(q){const s1=Math.max(V.s,q.s),ds=s1-V.s;if(buraco||V.fora?.buraco){V.bur.push([V.s,s1]);V.sem+=ds;}else if(!V.fora)V.cob+=ds;
+    if(V.fora){V.foras.push([V.fora.s,s1]);if(V.fora.dito)ev.push({e:'voltou'});V.fora=null;}if(V.dAb){V.dAb.fim=L.t;V.desv.push(V.dAb);V.dAb=null;}V.s=s1;V.and=0;V.cand=null;}
+   else if(!feito(V.P.at(-1).st)&&V.P.at(-1).st!=='aqui'&&V.s<G.L-30){if(!V.fora)V.fora={t:L.t,s:V.s,dito:false,buraco};if(!V.fora.dito&&perto.d>60&&L.t-V.fora.t>=8000){V.fora.dito=true;ev.push({e:'fora',d:perto.d});}
+    if(perto.d>C.desvio){if(!V.dAb)V.dAb={ini:L.t,fim:L.t,max:0,km:0};V.dAb.max=Math.max(V.dAb.max,perto.d);}if(V.dAb){V.dAb.fim=L.t;V.dAb.km+=dd/1000;}}}}
+ pontosPasso(T,V,L,{dt,dd,v,buraco,u},C,ev);return ev;}
+function pontosPasso(T,V,L,o,C,ev){const G=T.G,s=V.s,px=V.P.findIndex(p=>!p.st);
+ V.P.forEach((p,i)=>{if(p.st&&p.st!=='aqui')return;const q=T.P[i];if(!valeLL(q)){if(s!=null&&s>q.pm+150)p.st='sem_gps';return;}const d=distM(L,q),ja=p.st==='aqui',cabe=G.L?s!=null&&s>=q.pm-C.raio-20&&s<=q.pm+150:i<=Math.max(px,0)+2;
+  if(d<=C.raio&&(ja||cabe)){if(!ja){/* os de trás que ficaram abertos: passou por eles sem entrar no raio */V.P.forEach((a,j)=>{if(j<i&&!a.st){a.st=semSinal(T,V,j,C)?'sem_gps':'pulado';ev.push({e:'pulado',i:j,st:a.st});}else if(j<i&&a.st==='aqui')fechaPonto(a,L.t);});p.st='aqui';p.che=L.t;p.dm=d;ev.push({e:'chegou',i});}
+   p.dm=Math.min(p.dm,d);if(o.v<=3){if(ja&&(!o.buraco||o.dd<30))p.par+=o.dt;p.sai=0;}else if(o.v>5&&!p.sai){p.sai=L.t;if(p.par>=MIN_PARADO)ev.push({e:'saiu',i});}}
+  else if(ja&&G.L&&s!=null&&s<q.pm-15&&p.par<MIN_PARADO)Object.assign(p,{st:'',che:0,sai:0,par:0,dm:null});/* a rua passou perto antes de dar a volta: ainda não chegou */
+  else if(ja){fechaPonto(p,L.t);ev.push({e:'feito',i,st:p.st});}
+  else if(G.L&&s!=null&&s>q.pm+150){p.st=semSinal(T,V,i,C)?'sem_gps':'pulado';ev.push({e:'pulado',i,st:p.st});}});}
+function fechaPonto(p,t){p.st=p.par>=MIN_PARADO?'parou':'passou';if(!p.sai)p.sai=t;}
+const semSinal=(T,V,i,C)=>V.bur.some(([a,b])=>a<=T.P[i].pm+C.raio&&b>=T.P[i].pm-C.raio);
+/* fecha a viagem: o que ficou aberto ganha situação e as contas saem prontas para o PDM */
+function viagemFecha(T,V,fim){const G=T.G,u=V.u,solta=!u||fim-u.t>10000;if(solta){V.lac.push({ini:u?u.t:V.ini,fim,por:V.oculto?'oculto':'sem_gps'});}
+ if(V.dAb){V.dAb.fim=u.t;V.desv.push(V.dAb);V.dAb=null;}if(u&&V.r.t.at(-1)!==u.t)rastroPoe(V,u,u.v);
+ const falta=solta&&G.L&&!feito(V.P.at(-1).st)&&V.P.at(-1).st!=='aqui'?Math.max(0,G.L-(V.s||0)):0;
+ for(const p of V.P){if(p.st==='aqui')fechaPonto(p,fim);else if(!p.st)p.st=solta?'sem_gps':'pulado';}
+ const tot=V.km+falta,kd=x=>+(x/1000).toFixed(2);V.sem+=falta;return{gps:kd(V.km),rota:kd(V.s==null?0:Math.max(0,V.s-V.s0)),ocioso:kd(V.kmOc),cob:u&&tot>0?+Math.max(0,1-(V.kmLac+falta)/tot).toFixed(3):u&&!solta?1:0};}
+/* partes do envio (§2.7): dt e vel são listas separadas por vírgula, alinhadas aos pontos do rastro */
+const isoDe=t=>t?new Date(t).toISOString():null;
+function viagemPartes(V){const t=V.r.t;return{P:V.P.map(p=>({p:p.p,st:p.st,che:isoDe(p.che),sai:isoDe(p.sai),par:p.che?Math.round(p.par):null,dm:p.dm==null?null:Math.round(p.dm)})),desv:V.desv.map(d=>({ini:isoDe(d.ini),fim:isoDe(d.fim),max:Math.round(d.max),km:+d.km.toFixed(2)})),lac:V.lac.map(l=>({ini:isoDe(l.ini),fim:isoDe(l.fim),por:l.por})),
+ rastro:{enc:enc6(V.r.g),t0:t.length?Math.round(t[0]/1000):0,dt:t.map((x,i)=>i?Math.round(x/1000)-Math.round(t[i-1]/1000):0).join(','),vel:V.r.v.join(','),n:t.length}};}
+
+/* ---------- ritmo ---------- */
+/* minuto previsto no metro s, pelo horário programado dos dois pontos vizinhos */
+function previstoEm(T,s){const A=T.P.filter(p=>p.t!=null);if(!A.length)return null;if(s<=A[0].pm)return A[0].t;for(let i=1;i<A.length;i++)if(s<=A[i].pm){const a=A[i-1],b=A[i],d=b.pm-a.pm;return a.t+(d>0?(s-a.pm)/d:1)*(b.t-a.t);}return A.at(-1).t;}
+const RITMO={adiantado:'Adiantado',ok:'No horário',atrasado:'Atrasado'};
+/* 2 min adiantado já deixa gente para trás; atraso só pinta depois de 5 min (a mesma faixa do PDM) */
+function ritmo(T,V,agora){const p0=V.P[0];if(V.s==null||!p0||(p0.st==='aqui'&&!p0.sai))return null;const m=previstoEm(T,V.s);if(m==null)return null;const x=difMin(minDe(agora),m);/* mais de 2 h de diferença: a viagem está sendo feita em outro horário, a régua não diz nada */if(Math.abs(x)>120)return null;return{min:Math.round(x),k:x<-2?'adiantado':x>5?'atrasado':'ok'};}
+const proxPonto=V=>V.P.findIndex(p=>!p.st||p.st==='aqui');
+const proxMan=(T,V)=>V.s==null?null:T.man.find(m=>m.m>V.s+8)||null;
+
+/* ---------- frases (o tipo e a posição vêm do pacote; o texto é nosso — D10) ---------- */
+const MAN_TX={frente:'siga em frente',esq:'vire à esquerda',dir:'vire à direita',leve_esq:'curva leve à esquerda',leve_dir:'curva leve à direita',forte_esq:'curva fechada à esquerda',forte_dir:'curva fechada à direita',manter_esq:'mantenha-se à esquerda',manter_dir:'mantenha-se à direita',rot:'entre na rotatória',retorno:'faça o retorno',chegada:'chegada ao fim da linha'};
+const naRua=r=>(/^(r\.|rua|av|rod|tv|trav|p[çc]|pra|al\.|alam|estr|marg|br|mg|lmg|amg|go|df|sp)/i.test(r)?'na ':'em ')+r;
+const manTxt=m=>m.k==='rot'&&m.sai?'na rotatória, pegue a '+m.sai+'ª saída':MAN_TX[m.k]||MAN_TX.frente;
+const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
+function manFrase(m,dist){const t=manTxt(m)+(m.rua&&m.k!=='chegada'?' '+naRua(m.rua):'');return dist?'Em '+dist+', '+t+'.':cap(t)+'.';}
+
+/* ---------- treino (§4.5) ---------- */
+/* 0,40 × pontos + 0,35 × trajeto + 0,25 × manobras. Mais de 10% da linha sem GPS (ou linha sem traçado) = parcial, sem nota */
+function dominio(T,V){const pc=x=>Math.max(0,Math.min(100,Math.round(x))),n=V.P.length,G=T.G;let ult=-1,ok=0;V.P.forEach((p,i)=>{if(feito(p.st)&&p.che>=ult){ok++;ult=p.che;}});
+ const pontos=pc(n?ok/n*100:0),trajeto=G.L?pc(V.cob/G.L*100):0,M=T.man.filter(m=>m.k!=='chegada'&&m.k!=='frente'),ini=V.s0||0;
+ const boas=M.filter(m=>V.s!=null&&V.s>=Math.min(G.L-1,m.m+50)&&m.m>=ini-30&&![...V.foras,...V.bur].some(([a,b])=>a<=m.m+100&&b>=m.m-20)&&!(V.fora&&V.fora.s<=m.m+100)).length,manobras=M.length?pc(boas/M.length*100):trajeto;
+ const parcial=!G.L||V.sem/G.L>.1;return{total:parcial?null:Math.round(.4*pontos+.35*trajeto+.25*manobras),pontos,trajeto,manobras,parcial,rever:V.P.map((p,i)=>feito(p.st)?null:{p:p.p,i,por:p.st==='sem_gps'?'sem GPS neste ponto':'passou direto'}).filter(Boolean)};}
+/* as 6 “pegadinhas” do itinerário. U = a mesma linha no outro sentido (preparada), ou null */
+const ruaDe=n=>String(n||'').split(/[,–]/)[0].normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/^(rua|r\.|avenida|av\.)\s*/,'').replace(/[^a-z0-9]+/g,' ').trim();
+function pegadinhas(T,U){const o=[],G=T.G,add=(k,i,t)=>o.push({k,i,t}),perto=s=>{let b=0;T.P.forEach((p,i)=>{if(p.pm<=s+30)b=i;});return b;};
+ T.P.forEach((p,i)=>{if(p.s==='condicionado')add('ponto',i,'Ponto de uso condicionado'+(p.rest[0]?': '+p.rest[0]:'.'));if(p.s==='nao_recomendado')add('ponto',i,'Ponto não recomendado pela segurança'+(p.rest[0]?': '+p.rest[0]:'. Confirme com a operação antes de parar.'));});
+ for(const c of T.cer){const s=c.s??cercaNo(G,c.ring,150);if(s!=null)add('cerca',perto(s),'“'+c.nome+'” fica a até 150 m do trajeto.');}
+ T.P.forEach((p,i)=>{const m=T.man.find(m=>m.k!=='chegada'&&m.k!=='frente'&&m.m>p.pm+5&&m.m-p.pm<=150);if(m)add('conversao',i,'Logo depois do ponto ('+Math.max(10,Math.round((m.m-p.pm)/10)*10)+' m): '+manTxt(m)+(m.rua?' '+naRua(m.rua):'')+'.');});
+ for(const m of T.man)if(m.k==='retorno')add('retorno',perto(m.m),'Aqui o ônibus faz um retorno ou volta de uma rua sem saída.');
+ for(let i=1;i<T.P.length;i++){const a=ruaDe(T.P[i-1].n),b=ruaDe(T.P[i].n);if(a&&a===b&&!T.P[i].term)add('mesma_rua',i,'Dois pontos seguidos na mesma rua: este é o segundo.');}
+ if(U&&G.L&&U.G.L){let a=null;const fim=s=>{if(a!=null&&s-a>=300)add('sentido',perto(a),'Trecho de '+(s-a>=1000?((s-a)/1000).toFixed(1).replace('.',',')+' km':Math.round((s-a)/50)*50+' m')+' diferente da '+U.dir+'.');a=null;};for(let s=0;s<=G.L;s+=50){if(maisPerto(U.G,noMetro(G,s)).d>60){if(a==null)a=s;}else fim(s);}fim(G.L);}
+ return o.sort((a,b)=>a.i-b.i);}
+
+/* ---------- checklist, hodômetro e PIN ---------- */
+/* embaralha dentro de cada grupo; a ordem dos grupos é a do formulário CSC */
+function embaralha(ck,rnd=Math.random){const o=[];for(const g of['frio','op','extra']){const A=ck.filter(c=>(c.g||'extra')===g);for(let i=A.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[A[i],A[j]]=[A[j],A[i]];}o.push(...A);}return o;}
+/* o que falta para o item valer: N pede observação ou foto; validade só quando o contrato manda (val) */
+const ckFalta=(c,r)=>!r||!r.r?'responder':r.r==='N'&&!String(r.obs||'').trim()&&!r.foto?'obs':c.val&&r.r!=='X'&&!r.val?'val':'';
+function hodAviso(ant,v){if(ant==null||!Number.isFinite(v))return null;return v<ant?{tipo:'menor',ant}:v-ant>500?{tipo:'salto',ant}:null;}
+function reconcilia(hi,hf,gps,cob){if(hi==null||hf==null||gps==null)return{st:'nc'};const hod=hf-hi,dif=Math.abs(hod-gps),pct=hod>0?dif/hod*100:null;return{hod,gps,dif,pct,st:cob==null||cob<.95?'nc':hod<0?'conf':dif<=1.5||(pct!=null&&pct<=3)?'ok':dif<=3||(pct!=null&&pct<=8)?'aten':'conf'};}
+function pinFraco(pin,mat){if(!/^\d{4}$/.test(pin))return'O PIN tem 4 números.';const D=[...pin].map(Number),d=D[1]-D[0];if(Math.abs(d)<=1&&D.every((x,i)=>!i||x-D[i-1]===d))return'PIN fácil demais: não use números repetidos nem em sequência.';if(String(mat).slice(-4)===pin)return'O PIN não pode ser o final da matrícula.';return'';}
+/* código da unidade: só o endereço do script do Google, nada de segredo */
+function lerCodigo(t){t=String(t||'').trim();const u=/[?&]u=([^&#\s]+)/.exec(t);if(u)t=decodeURIComponent(u[1]);if(/RSC\d-/.test(t))return{erro:'Este código é do App de Campo; use o código RSM1 do Motorista.'};
+ const m=/RSM1-([A-Za-z0-9_-]+)/.exec(t);if(!m)return{erro:'Código não reconhecido. Ele começa com RSM1-.'};let url='';try{url=atob(m[1].replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((m[1].length+3)%4));}catch(e){}
+ return/^https:\/\/script\.google\.com\/(a\/macros\/[\w.-]+\/|macros\/)s\/[\w-]{5,200}\/exec$/.test(url)?{url}:{erro:'Código incompleto ou de outro sistema. Copie de novo no Estúdio.'};}
+
+/* ---------- dia e noite: altura do sol calculada no aparelho ---------- */
+function solAltura(ms,lat,lon){const d=ms/864e5+2440587.5-2451545,g=(357.529+.98560028*d)*RAD,l=(280.459+.98564736*d+1.915*Math.sin(g)+.02*Math.sin(2*g))*RAD,e=23.439*RAD,ra=Math.atan2(Math.cos(e)*Math.sin(l),Math.cos(l)),dc=Math.asin(Math.sin(e)*Math.sin(l)),h=((18.697374558+24.06570982441908*d)*15+lon)*RAD-ra;return Math.asin(Math.sin(lat*RAD)*Math.sin(dc)+Math.cos(lat*RAD)*Math.cos(dc)*Math.cos(h))/RAD;}
+const ehNoite=(ms,lat,lon)=>solAltura(ms,lat,lon)<-1;
+
+/* ---------- mapa da rota: blocos de um corredor de 500 m em volta do traçado, até o nível 14 ---------- */
+const MAPA={blocos:3000,bytes:50e6,junto:4,aparelho:60e6,z:14,raio:500};
+function blocos(G,zmax=MAPA.z,raio=MAPA.raio){const S=new Set();if(!G.L)return[];const x=(lon,z)=>Math.floor((lon+180)/360*2**z),y=(lat,z)=>Math.floor((1-Math.asinh(Math.tan(lat*RAD))/Math.PI)/2*2**z);
+ for(let s=0;;s=Math.min(G.L,s+250)){const p=noMetro(G,s),a=raio/110540,o=raio/(111320*Math.cos(p.lat*RAD));for(let z=0;z<=zmax;z++)for(let i=x(p.lon-o,z);i<=x(p.lon+o,z);i++)for(let j=y(p.lat+a,z);j<=y(p.lat-a,z);j++)S.add(z+'/'+i+'/'+j);if(s>=G.L)break;}return[...S];}
+/* quadros por segundo: 5 segundos seguidos abaixo de 30 pedem o mapa leve. Segundo com a tela parada (app oculto) não conta */
+const fpsNovo=()=>({t0:0,u:0,n:0,ruim:0});
+function fpsPasso(F,t){if(!F.t0||t-F.u>1000){F.t0=F.u=t;F.n=0;return false;}F.u=t;F.n++;if(t-F.t0<1000)return false;F.ruim=F.n*1000/(t-F.t0)<30?F.ruim+1:0;F.t0=t;F.n=0;return F.ruim>=5;}
+/* o que apagar para caber: o menos usado sai primeiro; a rota que está sendo baixada nunca */
+function mapaSobra(L,teto,fica){let t=L.reduce((a,m)=>a+m.bytes,0);const o=[];for(const m of[...L].filter(m=>m.k!==fica).sort((a,b)=>a.uso-b.uso)){if(t<=teto)break;o.push(m.k);t-=m.bytes;}return o;}
+
+/* ---------- envio ---------- */
+/* mesma forma canônica do servidor: chaves em ordem e sem undefined */
+const canon=v=>Array.isArray(v)?'['+v.map(canon).join(',')+']':v&&typeof v==='object'?'{'+Object.keys(v).sort().filter(k=>v[k]!==undefined).map(k=>JSON.stringify(k)+':'+canon(v[k])).join(',')+'}':JSON.stringify(v===undefined?null:v);
+const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const sha256=async t=>b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)));
+async function selar(d){const{sha,...c}=d;return{...c,sha:await sha256(canon(c))};}
+/* 30 s, 1 min, 2 min… até 30 min */
+const esperaMs=n=>Math.min(1800e3,30e3*2**Math.max(0,n-1));
+</script>
+<script>
+'use strict';
+/* ===================== App do motorista · base =====================
+ Banco do aparelho, sessão, pacote, fila de envio, GPS, trava, tela acesa e tema. A conversa é só com o /exec da unidade. */
+const APP_VERSION='1.0.0',APP='Estúdio de Rotas Motorista '+APP_VERSION+' · by Davi';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nBR=(v,d=0)=>(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const hora=ms=>minH(minDe(ms));
+const distTx=m=>m>=995?nBR(m/1000,1)+' km':Math.max(0,Math.round(m/10)*10)+' m';
+const pausa=ms=>new Promise(r=>setTimeout(r,ms));
+/* ações dos botões (data-a): cada parte do app acrescenta as suas */
+const ACOES={};
+/* desenhos próprios, em traço */
+const SETA={frente:'M32 56V12M18 26 32 12l14 14',dir:'M18 56V32a8 8 0 0 1 8-8h24M38 11l13 13-13 13',leve_dir:'M24 56V40l22-22M28 14h20v20',forte_dir:'M18 56V14l28 28M48 24v20H28',manter_dir:'M22 56V44c0-12 18-12 18-26v-6M26 24l14-14 14 14',retorno:'M46 56V26a13 13 0 0 0-26 0v18M8 33l12 12 12-12',rot:'M32 58V44a13 13 0 1 1 13-13h11M48 23l9 8-9 8',chegada:'M18 58V8M18 11h30l-7 10 7 10H18'};
+const IC={volta:'M20 8 8 20l12 12M9 20h23',repetir:'M10 16a12 12 0 1 1-2 9M10 6v10h10',mudo:'M6 15v10h7l9 8V7l-9 8zM28 15l8 10M36 15l-8 10',som:'M6 15v10h7l9 8V7l-9 8zM28 14c4 3 4 9 0 12M32 9c8 6 8 16 0 22',modo:'M5 9h30v20H5zM14 35h12M20 29v6',alerta:'M20 5 37 34H3zM20 16v9M20 29.5v.5',cadeado:'M9 18h22v17H9zM14 18v-5a6 6 0 0 1 12 0v5',
+ via_bloqueada:'M5 12h30v12H5zM10 24v10M30 24v10M12 24l8-12M22 24l8-12',acidente:'M20 4l4 9 10-3-5 9 7 7-10 1-1 10-6-8-9 5 2-10-8-6 9-3z',transito:'M12 4h16v32H12zM20 11v.5M20 20v.5M20 29v.5',alagamento:'M4 16c4-5 8 5 12 0s8 5 12 0 6 3 8 1M4 26c4-5 8 5 12 0s8 5 12 0 6 3 8 1',defeito:'M25 6a9 9 0 0 0-8 12L5 30l5 5 12-12a9 9 0 0 0 12-10l-6 5-5-5z',passageiro:'M20 5a6 6 0 1 1 0 12 6 6 0 0 1 0-12M7 36c0-9 5-14 13-14s13 5 13 14'};
+const ic=(k,t=40)=>`<svg viewBox="0 0 ${t} ${t}" fill="none" stroke="currentColor" stroke-width="${t>50?7:2.6}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${t>50?SETA[k]:IC[k]}"/></svg>`;
+/* seta da manobra; esquerda = direita espelhada; g = giro em graus (bússola até o ponto) */
+function seta(k,g){const e=/esq$/.test(k),b=k.replace('esq','dir'),d=SETA[b]||SETA.frente,t=g!=null?`rotate(${Math.round(g)} 32 32)`:e?'matrix(-1 0 0 1 64 0)':'';return`<svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g${t?` transform="${t}"`:''}><path d="${d}"/></g></svg>`;}
+
+/* ---------- banco do aparelho (só deste app; nunca os bancos do Estúdio ou do Campo) ---------- */
+let BD=null;
+function bd(){return BD||(BD=new Promise((ok,no)=>{const r=indexedDB.open('rota-studio-motorista',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('kv');d.createObjectStore('fila',{keyPath:'id'});d.createObjectStore('mapas',{keyPath:'k'});};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);}));}
+async function bdOp(loja,modo,f){const d=await bd();return new Promise((ok,no)=>{const t=d.transaction(loja,modo),q=f(t.objectStore(loja));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error||new Error('o aparelho recusou gravar'));});}
+const le=k=>bdOp('kv','readonly',s=>s.get(k));
+const grava=(k,v)=>bdOp('kv','readwrite',s=>v===undefined?s.delete(k):s.put(v,k)).catch(e=>recado('O aparelho não conseguiu guardar: '+(e&&e.name==='QuotaExceededError'?'sem espaço. Apague mapas em Aparelho.':(e&&e.message||'erro')),true));
+
+let UN=null,AP='',SES=null,PAC=null,TUR=null,VG=null,FILA=[],RASC={},REG=null,ANTIGO='';
+let PREF={voz:'essencial',vozId:'',vol:1,vel:1,modo:'mapa',tema:'auto',volante:false,ultimos:[]};
+const prefMuda=o=>{Object.assign(PREF,o);return grava('pref',PREF);};
+const online=()=>navigator.onLine!==false;
+
+/* ---------- servidor ---------- */
+async function srv(acao,d={},seg=40){const c=new AbortController(),t=setTimeout(()=>c.abort(),seg*1000);let x=null;
+ try{const r=await fetch(UN.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({acao,...(SES?{m:SES.token}:{}),ap:AP,app:APP_VERSION,...d}),signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer'});x=JSON.parse(await r.text());}catch(e){return{ok:false,rede:true,erro:online()?'O servidor não respondeu. Tente de novo em instantes.':'Sem internet.'};}finally{clearTimeout(t);}
+ if(!x||typeof x!=='object')return{ok:false,rede:true,erro:'O servidor respondeu fora do esperado.'};
+ if(SES&&x.token&&x.exp){SES.token=x.token;SES.exp=x.exp;SES.at=Date.now();delete SES.cai;await grava('sessao',SES);}
+ if(SES&&!x.ok){if(x.revogado)await revoga(x.erro);else if(x.vencido||x.invalido){SES.cai=x.erro||'Entre de novo.';await grava('sessao',SES);}else if(x.trocar&&!SES.trocar){SES.trocar=true;await grava('sessao',SES);}}
+ return x;}
+/* acesso encerrado: some tudo o que é da operação; os envios que ainda não saíram ficam, e podem ser exportados. No meio da viagem, só depois dela */
+async function revoga(msg){if(VG){SES.rev=msg||'Acesso encerrado.';await grava('sessao',SES);return;}await limpaSessao();tela('revogado',{msg});}
+async function limpaSessao(){SES=null;PAC=null;TUR=null;RASC={};const ks=await bdOp('kv','readonly',s=>s.getAllKeys()).catch(()=>[]);for(const k of ks)if(['sessao','pacote','turno','rasc','treinos'].includes(k)||String(k).startsWith('fotos:'))await grava(k);FOTOS={};await mapaApaga();}
+/* pacote novo, renovação da entrada e “✓✓ importado” na mesma conversa. Nunca durante a viagem */
+let SINC=false,CONF=0;
+async function sincroniza(manual){if(SINC||!UN||!SES||SES.trocar||VG||!online())return null;SINC=true;
+ try{const conf=manual||Date.now()-CONF>600e3?FILA.filter(f=>f.st==='enviado'&&f.mat===SES.mat).sort((a,b)=>(a.cf||0)-(b.cf||0)).slice(0,8):[],x=await srv('mot-pacote',{rev:PAC?PAC.rev:'',conf:conf.map(f=>f.id)});
+  if(!x.ok)return x;if(conf.length)CONF=Date.now();for(const f of conf){f.cf=Date.now();if((x.imp||[]).includes(f.id)){f.st='importado';f.dados=null;}await gravaFila(f);}
+  ANTIGO=verMenor(APP_VERSION,x.minApp)?x.minApp:'';
+  if(x.dados&&x.dados.kind==='rota-studio-mot-pacote'){PAC=x.dados;await grava('pacote',PAC);for(const l of PAC.L){const f=await le('fotos:'+l.k);if(f&&f.fv!==(l.fv||''))await grava('fotos:'+l.k);}}else if(x.vazio){PAC=null;await grava('pacote');}
+  await grava('sincEm',Date.now());return x;}finally{SINC=false;pinta();}}
+const verMenor=(a,b)=>{const A=String(a||'0').split('.').map(Number),B=String(b||'0').split('.').map(Number);for(let i=0;i<3;i++)if((A[i]||0)!==(B[i]||0))return(A[i]||0)<(B[i]||0);return false;};
+/* fotos dos pontos de uma linha: do aparelho; sem elas e com internet, do servidor */
+let FOTOS={};
+async function fotosDe(l){if(FOTOS[l.k])return FOTOS[l.k];let f=await le('fotos:'+l.k);if((!f||f.fv!==(l.fv||''))&&SES&&online()){const x=await srv('mot-fotos',{linha:l.k});if(x.ok){f={fv:l.fv||'',f:x.dados?x.dados.f:{},b:x.dados?JSON.stringify(x.dados.f).length:0};await grava('fotos:'+l.k,f);}}
+ return f?(FOTOS={[l.k]:f.f})[l.k]:{};}
+
+/* ---------- fila de envio: só sai da fila o que o servidor confirmou com o mesmo SHA-256 ---------- */
+const gravaFila=it=>bdOp('fila','readwrite',s=>s.put(it)).catch(()=>recado('O aparelho não conseguiu guardar um envio. Exporte em Envios.',true));
+const pendentes=()=>FILA.filter(f=>f.st==='espera'||f.st==='recusado');
+async function poeFila(d,o={}){const fotos=o.fotos||[],x=await selar({...d,fotos:await Promise.all(fotos.map(sha256))}),it={id:x.id,tipo:x.tipo,kind:x.kind,mat:x.mat,txt:o.txt||'',dados:x,fotos,st:'espera',n:0,prox:Date.now()+(o.espera||0),criado:Date.now(),erro:''};FILA.push(it);await gravaFila(it);enviaFila();return it;}
+let ENV=false;
+async function enviaFila(ja){if(ENV||!UN||!SES||SES.trocar||!online())return;ENV=true;let mudou=false;
+ try{for(const it of[...FILA].sort((a,b)=>a.criado-b.criado)){if(!SES||it.st!=='espera'||it.mat!==SES.mat||(!ja&&it.prox>Date.now()))continue;mudou=true;const x=await srv('mot-enviar',{dados:it.dados,fotos:it.fotos},90);
+   if(x.ok&&x.sha===it.dados.sha&&x.nFotos===it.fotos.length)Object.assign(it,{st:'enviado',em:Date.now(),selo:x.selo,arq:x.arq,fotos:[],erro:''});
+   else if(x.recusado)Object.assign(it,{st:'recusado',erro:x.erro||'o servidor recusou'});
+   else{it.n++;it.prox=Date.now()+esperaMs(it.n);it.erro=x.ok?'o recibo não confere com o que foi enviado':x.erro||'sem resposta';}
+   await gravaFila(it);if(!x.ok&&!x.recusado)break;}}finally{ENV=false;if(mudou)pinta();}}
+/* guarda 200 envios já confirmados; o que não saiu nunca é apagado */
+async function podaFila(){const v=FILA.filter(f=>f.st==='importado'||(f.st==='enviado'&&Date.now()-f.em>45*864e5)).sort((a,b)=>b.criado-a.criado).slice(200);for(const f of v)await bdOp('fila','readwrite',s=>s.delete(f.id));FILA=FILA.filter(f=>!v.includes(f));}
+
+/* ---------- trava (a regra mora no núcleo; aqui ela só vira tela) ---------- */
+let TRV=travaNova(Date.now(),false);
+const andando=()=>TRV.e==='EM_MOVIMENTO';
+/* com a viagem aberta, só estes toques valem, e só parado. Fora dela, tudo vale com o veículo parado. É o único porteiro das telas e das janelas */
+const TOQUE_VIAGEM=['cabine','repetir','silenciar','modo','ocorrencia','ocTipo','ocFecha','encerrar','encerraSim','encerraNao'];
+function telaPode(acao){if(andando())return false;return VG&&!VG.fim?TOQUE_VIAGEM.includes(acao):true;}
+/* único lugar que abre algo por cima do app: câmera, arquivo, outro aplicativo */
+function janela(acao,abre){return telaPode(acao)?abre():null;}
+function trava(n){const antes=TRV.e;TRV=n;if(antes===n.e)return;const on=andando();document.body.dataset.trava=on?'1':'0';$('driveLock').hidden=!on;$('tela').inert=on;$('painel').inert=on;
+ if(on){if(VG&&VG.V){VG.V.trava.ativ++;VG.oc1=false;VG.enc1=false;}guardaRasc();if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();cameraFecha();}
+ if(VG&&!VG.fim)cabAcoes();else if(!on&&PENDE){const p=PENDE;PENDE=null;tela(p.nome,p.arg);}}
+/* com a trava ligada nada passa: toque, tecla, roda. O toque é contado e some */
+for(const ev of['pointerdown','touchstart','touchmove','mousedown','click','dblclick','contextmenu','wheel','keydown','beforeinput'])window.addEventListener(ev,e=>{if(!andando())return;if(ev==='pointerdown'&&VG&&VG.V)VG.V.trava.toques++;if(e.cancelable)e.preventDefault();e.stopImmediatePropagation();},{capture:true,passive:false});
+
+/* ---------- GPS ---------- */
+const GPS={id:null,u:null,erro:''};
+function gpsLiga(){if(GPS.id!=null)return;if(!navigator.geolocation){GPS.erro='Este aparelho não tem GPS no navegador.';return;}
+ GPS.id=navigator.geolocation.watchPosition(p=>{const c=p.coords,t=Math.abs(p.timestamp-Date.now())>60e3?Date.now():p.timestamp;GPS.erro='';gpsLeu({t,lat:c.latitude,lon:c.longitude,v:Number.isFinite(c.speed)&&c.speed>=0?c.speed*3.6:null,acc:c.accuracy||0,hd:Number.isFinite(c.heading)?c.heading:null});},
+  e=>{GPS.erro=e.code===1?'O GPS está bloqueado para este app. Libere a localização nas permissões do navegador.':'Procurando o sinal do GPS.';},{enableHighAccuracy:true,maximumAge:0,timeout:20000});}
+function gpsSolta(){if(GPS.id!=null){navigator.geolocation.clearWatch(GPS.id);GPS.id=null;}}
+function gpsLeu(L){const a=Date.now();GPS.u=L;trava(travaPasso(TRV,L,a));if(VG&&!VG.fim)viagemLeu(L);}
+const gpsMudo=()=>!GPS.u||Date.now()-GPS.u.t>10000;
+
+/* ---------- tela acesa ---------- */
+const TELA={lock:null,erro:''};
+async function acende(){if(!navigator.wakeLock){TELA.erro='Este navegador não segura a tela acesa. Aumente o tempo de tela do aparelho antes de sair.';return false;}
+ try{TELA.lock=await navigator.wakeLock.request('screen');TELA.lock.addEventListener('release',()=>{TELA.lock=null;});TELA.erro='';return true;}catch(e){TELA.erro='O aparelho não deixou manter a tela acesa (economia de bateria?). Aumente o tempo de tela antes de sair.';return false;}}
+function apaga(){if(TELA.lock){TELA.lock.release().catch(()=>{});TELA.lock=null;}}
+
+/* ---------- dia e noite ---------- */
+function tema(){const r=document.documentElement,p=GPS.u||primeiroPonto(),q=PREF.tema!=='auto'?PREF.tema:ehNoite(Date.now(),p.lat,p.lon)?'noite':'dia';if(r.dataset.tema===q||andando())return;r.dataset.tema=q;document.querySelector('meta[name=theme-color]').content=q==='noite'?'#07131b':'#0f3b5f';mapaTema();}
+const primeiroPonto=()=>{for(const k in(PAC&&PAC.P)||{}){const l=PAC.P[k].ll;if(l)return{lat:l[0],lon:l[1]};}return{lat:-15.8,lon:-47.9};};
+
+/* ---------- rascunhos, aviso rápido e foto ---------- */
+let RT=0;
+function guardaRasc(){clearTimeout(RT);RT=0;return grava('rasc',RASC);}
+const rascLogo=()=>{clearTimeout(RT);RT=setTimeout(guardaRasc,400);};
+let RC=0;
+function recado(t,mal){const e=$('recado');e.textContent=t;e.hidden=false;e.style.background=mal?'#a51c1c':'';e.style.color=mal?'#fff':'';clearTimeout(RC);RC=setTimeout(()=>{e.hidden=true;},mal?8000:4500);}
+/* foto reduzida até caber em 400 KB */
+async function reduzFoto(file){const u=URL.createObjectURL(file);try{const im=new Image();im.src=u;await im.decode();for(const[lado,q]of[[1280,.8],[1280,.6],[960,.6],[720,.5]]){const k=Math.min(1,lado/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);const d=c.toDataURL('image/jpeg',q);if((d.length-23)*.75<=400*1024)return d;}throw new Error('foto grande demais');}finally{URL.revokeObjectURL(u);}}
+/* cópia de emergência do que não saiu: um arquivo que a operação consegue ler */
+function exporta(){const L=pendentes();if(!L.length)return;janela('exportar',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({kind:'rota-studio-mot-emergencia',v:1,app:APP_VERSION,at:new Date().toISOString(),itens:L.map(f=>({dados:f.dados,fotos:f.fotos}))})],{type:'application/json'}));a.download='motorista-envios-'+diaDe(Date.now())+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);});}
+/* ===================== App do motorista · mapa 3D =====================
+ MapLibre direto (sem Leaflet): inclinado, com o rumo da rota para cima. Sem WebGL, sem biblioteca ou sem memória de vídeo, entra o HUD. */
+const OFM='https://tiles.openfreemap.org',MAPA_CACHE='rsm-mapa';
+const ML={js:'https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/4.7.1/maplibre-gl.js',sri:'sha512-x8Bt/82VRs91xVTqHDpQ1t8c4qit3QCRbo9BVqnUsyw5yKqzvL4BAgcz7R34BDCiCwx9ypXPTnxPaNnazQz1ag=='};
+const M={map:null,pronto:false,raf:0,leve:false,falhou:'',vis:null,q:0,fps:fpsNovo(),carro:null,alvo:null,est:'',feito:-1};
+function temGL(){try{const c=document.createElement('canvas'),g=c.getContext('webgl2')||c.getContext('webgl');if(!g)return false;const x=g.getExtension('WEBGL_lose_context');if(x)x.loseContext();return true;}catch(e){return false;}}
+let MLP=null;
+function mlLib(){if(window.maplibregl)return Promise.resolve(true);return MLP||(MLP=new Promise(ok=>{const s=document.createElement('script');s.src=ML.js;s.integrity=ML.sri;s.crossOrigin='anonymous';s.onload=()=>ok(!!window.maplibregl);s.onerror=()=>{MLP=null;s.remove();ok(false);};document.head.append(s);}));}
+/* fundo liso: sem internet e sem mapa baixado o traçado continua na tela */
+const LISO=n=>({version:8,sources:{},layers:[{id:'fundo',type:'background',paint:{'background-color':n?'#0b1a24':'#e8ecef'}}]});
+const noite=()=>document.documentElement.dataset.tema==='noite';
+/* o estilo escuro do OpenFreeMap some na cabine: ruas e nomes mais claros, fundo azul-noite */
+function ruaNoite(l){const p=l.paint=l.paint||{},id=l.id;if(l.type==='background')p['background-color']='#0b1a24';else if(/^water/.test(id)&&l.type==='fill')p['fill-color']='#123348';else if(l.type==='fill'){p['fill-color']=/^building/.test(id)?'#142936':'#0f2230';delete p['fill-pattern'];}else if(/^highway_/.test(id)&&l.type==='line')p['line-color']=/casing/.test(id)?'#0b1a24':/minor|path/.test(id)?'#34495a':'#54708a';else if(l.type==='symbol'&&l.layout&&l.layout['text-field']){p['text-color']='#c9d6df';p['text-halo-color']='#0b1a24';p['text-halo-width']=1.4;}}
+async function mapaEstilo(){const n=noite();try{const r=await fetch(OFM+'/styles/'+(n?'dark':'liberty'));if(!r.ok)throw 0;const s=await r.json();delete s.sources.ne2_shaded;
+  /* mapa limpo: sem comércio, transporte e relevo; só ruas e nomes */
+  s.layers=s.layers.filter(l=>l.source!=='ne2_shaded'&&!/^(poi|airport|highway-shield|road_shield|label_country|label_state|place_country|place_state|boundary)/.test(l.id)&&!(M.leve&&l.type==='fill-extrusion'));if(n)s.layers.forEach(ruaNoite);return s;}catch(e){return LISO(n);}}
+async function mapaAbre(){if(M.map||M.abrindo)return;M.abrindo=true;M.falhou='';
+ try{if(!temGL())throw new Error('Este aparelho não desenha o mapa 3D.');if(!await mlLib())throw new Error('O mapa ainda não foi baixado neste aparelho.');if(!VG||VG.fim)return;const T=VG.T,p=GPS.u||T.P.find(valeLL)||primeiroPonto();
+  const m=new maplibregl.Map({container:'mapa',style:await mapaEstilo(),center:[p.lon,p.lat],zoom:16,pitch:M.leve?0:55,bearing:T.G.L?rumoEm(T.G,0):0,interactive:false,attributionControl:false,fadeDuration:0,maxPitch:60,pixelRatio:Math.min(2,window.devicePixelRatio||1),refreshExpiredTiles:false});
+  M.map=m;m.on('error',()=>{});/* bloco que não veio: fica o fundo */m.on('style.load',mapaCamadas);m.getCanvas().addEventListener('webglcontextlost',()=>mapaCai('O mapa 3D parou neste aparelho.'));
+  const e=document.createElement('div');e.className='carro';e.innerHTML='<svg viewBox="0 0 58 58" aria-hidden="true"><path d="M29 4 50 50 29 40 8 50z" fill="#ffcc00" stroke="#1b1500" stroke-width="4" stroke-linejoin="round"/></svg>';M.carro=new maplibregl.Marker({element:e,rotationAlignment:'map',pitchAlignment:'map'}).setLngLat([p.lon,p.lat]).addTo(m);
+  M.vis=null;M.fps=fpsNovo();cancelAnimationFrame(M.raf);M.raf=requestAnimationFrame(mapaQuadro);
+ }catch(e){mapaCai(e.message);}finally{M.abrindo=false;}}
+function mapaCai(por){mapaFecha();M.falhou=por||'Sem mapa 3D.';cabModo();}
+function mapaFecha(){cancelAnimationFrame(M.raf);M.raf=0;M.pronto=false;M.alvo=null;M.carro=null;const m=M.map;M.map=null;if(m)try{m.remove();}catch(e){}$('mapa').innerHTML='';}
+async function mapaTema(){if(M.map){const s=await mapaEstilo();if(M.map){M.pronto=false;M.map.setStyle(s,{diff:false});}}}
+const linhaGeo=g=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:g.map(([a,b])=>[b,a])}}),vazio={type:'FeatureCollection',features:[]};
+function mapaCamadas(){const m=M.map;if(!m||!VG)return;const T=VG.T,n=noite(),cor=T.dir==='VOLTA'?(n?'#2dd4bf':'#0b8f80'):(n?'#5b9dff':'#2563eb'),src=(id,d)=>m.addSource(id,{type:'geojson',data:d}),ln=(id,s,w,c,x={})=>m.addLayer({id,type:'line',source:s,layout:{'line-cap':x.d?'butt':'round','line-join':'round'},paint:{'line-color':c,'line-width':['interpolate',['linear'],['zoom'],12,w*.35,17,w],...(x.d?{'line-dasharray':x.d}:{})}});
+ src('rsm-oc',{type:'FeatureCollection',features:T.oc.filter(o=>o.g.length>1).map(o=>linhaGeo(o.g))});ln('rsm-oc','rsm-oc',7,n?'#9fb0ba':'#262b33',{d:[1.6,1.3]});
+ src('rsm-cer',{type:'FeatureCollection',features:T.cer.map(c=>({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[...c.ring,c.ring[0]]]}}))});m.addLayer({id:'rsm-cer',type:'fill',source:'rsm-cer',paint:{'fill-color':'#ffcc00','fill-opacity':.35,'fill-outline-color':'#8a4b00'}});
+ src('rsm-rota',T.G.L?linhaGeo(T.G.g):vazio);ln('rsm-borda','rsm-rota',20,n?'#04101a':'#ffffff');ln('rsm-rota','rsm-rota',13,cor);src('rsm-feito',vazio);ln('rsm-feito','rsm-feito',13,n?'#3a4f5e':'#9aa8b2');
+ src('rsm-guia',GUIA.G?linhaGeo(GUIA.G.g):vazio);ln('rsm-guia','rsm-guia',12,'#a855f7',{d:[1.2,.8]});
+ src('rsm-pts',{type:'FeatureCollection',features:T.P.filter(valeLL).map((p,i)=>({type:'Feature',properties:{},geometry:{type:'Point',coordinates:[p.lon,p.lat]}}))});m.addLayer({id:'rsm-pts',type:'circle',source:'rsm-pts',paint:{'circle-radius':['interpolate',['linear'],['zoom'],12,3,17,9],'circle-color':'#fff','circle-stroke-color':cor,'circle-stroke-width':4,'circle-pitch-alignment':'map'}});
+ M.pronto=true;M.feito=-1;mapaDados();}
+/* o que muda durante a viagem: parte já feita e caminho de volta */
+function mapaDados(){const m=M.map;if(!m||!M.pronto||!VG)return;const G=VG.T.G,s=VG.V.s;if(s!=null&&G.L&&Math.abs(s-M.feito)>=15){M.feito=s;const i=segDe(G,s),p=noMetro(G,s);m.getSource('rsm-feito').setData(linhaGeo([...G.g.slice(0,i),[p.lat,p.lon]]));}
+ const g=GUIA.G?GUIA.G.g:null;if(M.guia!==g){M.guia=g;m.getSource('rsm-guia').setData(g?linhaGeo(g):vazio);}}
+/* posição desenhada entre duas leituras: anda pela rota (ou em linha reta, fora dela) sem passar de 1,2 s à frente do GPS */
+const PARADA_ANIM=matchMedia('(prefers-reduced-motion: reduce)');
+function ondeDesenha(t,dt){const V=VG.V,u=V.u||GPS.u,G=VG.T.G;if(!u)return M.vis;const k=PARADA_ANIM.matches?1:1-Math.exp(-dt/350),na=G.L&&V.s!=null&&!V.fora,A=M.vis;let p,r;
+ if(na){const alvo=Math.min(G.L,V.s+(u.v>3?Math.min(1.2,Math.max(0,(Date.now()-u.t)/1000))*u.v/3.6:0));let s=A&&A.s!=null&&Math.abs(A.s-alvo)<200?A.s+(alvo-A.s)*k:alvo;p=noMetro(G,s);p.s=s;r=rumoEm(G,s,30);}
+ else{p=A&&distM(A,u)<300?{lat:A.lat+(u.lat-A.lat)*k,lon:A.lon+(u.lon-A.lon)*k}:{lat:u.lat,lon:u.lon};r=u.v>5&&u.hd!=null?u.hd:A?A.r:G.L?rumoEm(G,V.s||0):0;}
+ p.r=A?(A.r+giro(A.r,r)*Math.min(1,k*1.2)+360)%360:r;return p;}
+function mapaQuadro(t){M.raf=requestAnimationFrame(mapaQuadro);if(!M.map||!VG||VG.fim||document.hidden)return;const dt=M.q?Math.min(1000,t-M.q):16;M.q=t;
+ if(!M.leve&&M.pronto&&fpsPasso(M.fps,t)){/* aparelho não acompanha: sem inclinação e sem prédios 3D */M.leve=true;for(const l of M.map.getStyle().layers)if(l.type==='fill-extrusion')M.map.setLayoutProperty(l.id,'visibility','none');}
+ const p=ondeDesenha(t,dt),A=M.vis;if(!p)return;const v=(VG.V.u||{}).v||0,zoom=v>60?15.6:v>35?16.2:16.8,z=A?A.z+(zoom-A.z)*Math.min(1,dt/1500):zoom,pi=A?A.p+((M.leve?0:55)-A.p)*Math.min(1,dt/600):M.leve?0:55;p.z=z;p.p=pi;
+ if(!A||distM(A,p)>.15||Math.abs(giro(A.r,p.r))>.15||Math.abs(A.z-z)>.002||Math.abs(A.p-pi)>.1){M.vis=p;const h=$('palco').clientHeight;M.map.jumpTo({center:[p.lon,p.lat],bearing:p.r,pitch:pi,zoom:z,padding:{top:Math.round(h*.34),bottom:0,left:0,right:0}});M.carro.setLngLat([p.lon,p.lat]).setRotation(p.r);}}
+
+/* ---------- mapa sem internet: só quando a pessoa pede, uma rota por vez ---------- */
+const mapasLe=()=>bdOp('mapas','readonly',s=>s.getAll()).catch(()=>[]);
+let BAIXA=null;
+async function mapaBaixa(chave,nome,G,anda){if(BAIXA)return;if(!('caches'in window))throw new Error('Este navegador não guarda mapas.');if(!online())throw new Error('Para baixar o mapa é preciso internet.');const B=blocos(G);if(!B.length)throw new Error('Esta linha está sem traçado.');if(B.length>MAPA.blocos)throw new Error('Rota longa demais para baixar ('+B.length+' blocos; o limite é '+MAPA.blocos+').');
+ BAIXA={chave,n:0,t:B.length};try{const c=await caches.open(MAPA_CACHE),pega=async u=>{const r=await fetch(u);if(!r.ok)throw new Error('O servidor do mapa respondeu '+r.status+'. Tente mais tarde.');return r;},comum=new Set(),pl=await pega(OFM+'/planet'),tj=await pl.clone().json();await c.put(OFM+'/planet',pl);
+  for(const e of['liberty','dark']){const r=await pega(OFM+'/styles/'+e),s=await r.clone().json();await c.put(OFM+'/styles/'+e,r);for(const x of['.json','.png','@2x.json','@2x.png'])comum.add(s.sprite+x);const f=new Set();for(const l of s.layers){const q=l.layout&&l.layout['text-font'];if(Array.isArray(q)&&q.every(z=>typeof z==='string'))f.add(q.join(','));}for(const n of f)for(const i of['0-255','256-511','8192-8447'])comum.add(new URL(s.glyphs.replace('{fontstack}',encodeURI(n)).replace('{range}',i)).href);}
+  for(const u of comum)if(!await c.match(u))await c.put(u,await pega(u));
+  let i=0,bytes=0;const url=tj.tiles[0],um=async()=>{while(i<B.length){const b=B[i++],k=OFM+'/bloco/'+b,h=await c.match(k);let n=h?+h.headers.get('x-n')||0:0;
+    if(!h){const[z,x,y]=b.split('/'),r=await fetch(url.replace('{z}',z).replace('{x}',x).replace('{y}',y));if(!r.ok&&r.status!==204&&r.status!==404)throw new Error('O servidor do mapa parou de responder. Tente mais tarde.');const a=r.ok?await r.arrayBuffer():new ArrayBuffer(0);n=a.byteLength;if(bytes+n>MAPA.bytes)throw new Error('O mapa desta rota passa de 50 MB.');await c.put(k,new Response(a,{headers:{'content-type':'application/x-protobuf','x-n':String(n)}}));}
+    bytes+=n;BAIXA.n++;if(anda&&BAIXA.n%5===0)anda(BAIXA.n,B.length);}};
+  await Promise.all(Array.from({length:MAPA.junto},um));await bdOp('mapas','readwrite',s=>s.put({k:chave,nome,bytes,blocos:B,uso:Date.now(),em:Date.now()}));
+  for(const k of mapaSobra(await mapasLe(),MAPA.aparelho,chave))await mapaTira(k);return{bytes,n:B.length};}finally{BAIXA=null;}}
+/* apaga uma rota sem levar os blocos que outra rota baixada ainda usa */
+async function mapaTira(k){const L=await mapasLe(),m=L.find(x=>x.k===k);if(!m)return;const fica=new Set(L.filter(x=>x.k!==k).flatMap(x=>x.blocos)),c=await caches.open(MAPA_CACHE);for(const b of m.blocos)if(!fica.has(b))await c.delete(OFM+'/bloco/'+b);await bdOp('mapas','readwrite',s=>s.delete(k));}
+async function mapaApaga(){if('caches'in window)await caches.delete(MAPA_CACHE).catch(()=>{});await bdOp('mapas','readwrite',s=>s.clear()).catch(()=>{});}
+async function mapaUsa(k){const m=(await mapasLe()).find(x=>x.k===k);if(m){m.uso=Date.now();await bdOp('mapas','readwrite',s=>s.put(m)).catch(()=>{});}return m;}
+/* ===================== App do motorista · viagem =====================
+ Cabine, falas, caminho de volta e encerramento. A medição (chegada, desvio, lacuna, KM) é do núcleo; aqui ela vira tela, voz e envio. */
+const OCOR=[['via_bloqueada','Via bloqueada'],['transito','Trânsito'],['acidente','Acidente'],['alagamento','Alagamento'],['defeito','Defeito no veículo'],['passageiro','Passageiro']];
+const OCOR_TX=Object.fromEntries(OCOR);
+const MODOS=[['mapa','Mapa 3D'],['hud','Só a seta'],['escura','Tela escura']];
+const VOZES=[['off','Desligada'],['essencial','Essencial'],['completa','Completa']];
+const GUIA={G:null,man:[],s:0,and:0,em:0,pede:false};
+let VZ={},SALVO=0;
+const treino=()=>VG&&VG.kind==='treino';
+
+/* ---------- começo, retomada e fim ---------- */
+async function viagemInicia({l,t,ext,kind,hodIni}){const ini=Date.now(),T=preparaViagem(t,PAC,ext),t0=hMin(T.t0);
+ /* dia da viagem = dia do horário programado: quem sai 23:58 para a viagem de 00:05 está na viagem do dia seguinte */
+ const dia=diaDe(t0==null?ini:ini-difMin(minDe(ini),t0)*60e3);
+ VG={v:1,id:novoId(ini,crypto.randomUUID()),kind,ini,dia,mat:SES.mat,pk:PAC.rev,turno:TUR?TUR.id:'',pre:TUR?TUR.pre:'',lk:l.k,cod:l.cod,fr:l.fr||'',tl:l.tl||'',hodIni:hodIni==null?null:hodIni,cfg:{raio:+PAC.cfg.raio||50,desvio:+PAC.cfg.desvio||100},falas:0,V:viagemNova(T,ini)};
+ await grava('viagemT',T);await grava('viagem',VG);VG.T=T;Object.assign(M,{falhou:'',leve:false});mapaUsa(t.id);cabineAbre(false);}
+/* volta = o app foi fechado ou recarregado com a viagem aberta: nasce travado até provar que está parado (§4.3) */
+function cabineAbre(volta){document.body.dataset.viagem='1';Object.assign(GUIA,{G:null,man:[],s:0,and:0,em:0,pede:false});VZ={};TRV=travaNova(Date.now(),true);if(volta){VG.V.oculto=true;trava(travaPasso(TRV,{volta:true},Date.now()));}
+ $('tela').hidden=true;$('cabine').hidden=false;gpsLiga();acende();vozLiga();cabModo();cabPinta();cabAcoes();if(GPS.u&&!volta&&Date.now()-GPS.u.t<5000)viagemLeu(GPS.u);if(PREF.volante)volanteLiga(resumoFalado);
+ if(!volta)fala(treino()?'Treino iniciado. Vou avisar cada ponto com antecedência.':'Viagem iniciada. '+VG.cod+', '+VG.T.dir+'.',{prio:3,id:'inicio'});}
+function salvaVG(ja){if(!VG||(!ja&&Date.now()-SALVO<10000))return;SALVO=Date.now();const{T,oc1,enc1,...o}=VG;return grava('viagem',o);}
+async function viagemEncerra(fim=Date.now()){if(!VG||VG.fim)return;VG.km=viagemFecha(VG.T,VG.V,fim);VG.fim=fim;await salvaVG(true);cabineFecha();if(treino())await treinoFecha();else tela('fimviagem');}
+function cabineFecha(){mapaFecha();Voz.calar();volanteDesliga();apaga();delete document.body.dataset.viagem;TRV={...TRV,viagem:false};$('cabine').hidden=true;$('tela').hidden=false;}
+/* junta tudo no formato do envio (§2.7). hodFim pode faltar: a comparação fica para o fechamento */
+function viagemDados(hodFim){const p=viagemPartes(VG.V),T=VG.T,km={...VG.km};if(VG.hodIni!=null&&hodFim!=null)km.div=+Math.abs(hodFim-VG.hodIni-km.gps).toFixed(2);
+ const comum={v:1,id:VG.id,kind:VG.kind,turno:VG.turno,mat:VG.mat,ap:AP,app:APP_VERSION,pk:VG.pk,ini:isoDe(VG.ini),fim:isoDe(VG.fim),rid:T.id,linha:VG.lk,dir:T.dir,dia:VG.dia,lsig:T.lsig};
+ if(treino()){const D=dominio(T,VG.V);return{...comum,tipo:'treino',fase:'pratica',dominio:{total:D.total,pontos:D.pontos,trajeto:D.trajeto,manobras:D.manobras},parcial:D.parcial,rever:D.rever.map(r=>({p:r.p,por:r.por})),auxilio:{falas:VG.falas},km,rastro:p.rastro,lac:p.lac,trava:VG.V.trava};}
+ return{...comum,tipo:'viagem',pre:VG.pre,t0p:T.t0,t1p:T.t1,tl:VG.tl,sv:T.sv,fr:VG.fr,cod:VG.cod,ext:T.ext||undefined,lIni:T.li,lFim:T.lf,hodIni:VG.hodIni,hodFim,km,...p,oc:VG.V.oc,trava:VG.V.trava,cfg:VG.cfg};}
+async function viagemEnvia(hodFim){const d=viagemDados(hodFim),V=VG;await poeFila(d,{txt:V.cod+', '+V.T.dir+', '+V.T.t0,espera:Math.random()*90e3});
+ if(TUR){TUR.viagens.push(V.id);TUR.km=+(TUR.km+V.km.gps).toFixed(2);if(hodFim!=null)TUR.hod=hodFim;await grava('turno',TUR);}await viagemLimpa();}
+async function viagemLimpa(){VG=null;await grava('viagem');await grava('viagemT');if(SES&&SES.rev){const m=SES.rev;delete SES.rev;await revoga(m);return;}sincroniza();}
+async function treinoFecha(){const D=dominio(VG.T,VG.V),d=viagemDados(null),l={rid:VG.T.id,em:VG.fim,dia:diaDe(VG.fim),total:D.total};await poeFila(d,{txt:'Treino '+VG.cod+', '+VG.T.dir,espera:Math.random()*90e3});const L=[...(await le('treinos')||[]),l].slice(-60),T=VG.T,km=VG.km;await grava('treinos',L);await viagemLimpa();if(SES)tela('boletim',{T,D,km,prontos:new Set(L.filter(x=>x.rid===T.id&&x.total>=90).map(x=>x.dia)).size});}
+
+/* ---------- cada leitura do GPS ---------- */
+function viagemLeu(L){const V=VG.V,u=V.u,ev=viagemPasso(VG.T,V,L,VG.cfg);if(V.u===u)return;const dd=u?distM(u,L):0;guiaAnda(L,dd,ev);vozAnda(ev);mapaDados();cabPinta();salvaVG(ev.length>0);}
+
+/* ---------- caminho até o 1º ponto e de volta à rota (ônibus, desviando das cercas do pacote) ---------- */
+async function rotaAte(a,b,cer){const pede=async(u,f,o)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);try{const r=await fetch(u,{...o,signal:c.signal,credentials:'omit',referrerPolicy:'no-referrer'});return r.ok?f(await r.json()):null;}catch(e){return null;}finally{clearTimeout(t);}};
+ const q={locations:[{lat:a.lat,lon:a.lon,...(a.hd!=null&&a.v>5?{heading:Math.round(a.hd)}:{})},{lat:b.lat,lon:b.lon}],costing:'bus',directions_type:'none',...(cer.length?{exclude_polygons:cer.map(c=>c.ring)}:{})};
+ let g=await pede('https://valhalla1.openstreetmap.de/route',j=>j.trip.legs.flatMap(l=>dec6(l.shape)),{method:'POST',body:JSON.stringify(q)});
+ if(!g)g=await pede('https://router.project-osrm.org/route/v1/driving/'+a.lon+','+a.lat+';'+b.lon+','+b.lat+'?overview=full&geometries=polyline6',j=>dec6(j.routes[0].geometry));
+ if(!g||g.length<2)return null;const G=mkLinha(g);/* a reserva não conhece as cercas: caminho que entra numa delas não serve */if(cer.some(c=>cercaNo(G,c.ring,0)!=null))return null;return{G,man:manGeom(G)};}
+async function guiaPede(para){if(GUIA.pede||!online()||Date.now()-GUIA.em<45e3)return;GUIA.pede=true;GUIA.em=Date.now();const id=VG.id;try{const r=await rotaAte(GPS.u||VG.V.u,para,VG.T.cer);if(r&&VG&&VG.id===id&&!VG.fim&&(VG.V.s==null||VG.V.fora)){Object.assign(GUIA,{...r,s:0,and:0});mapaDados();cabPinta();}}finally{GUIA.pede=false;}}
+function guiaAnda(L,dd,ev){const V=VG.V,T=VG.T,G=T.G,ini=V.s==null,p=T.P[0];
+ if(GUIA.G){if(!ini&&!V.fora)Object.assign(GUIA,{G:null,man:[]});else{GUIA.and+=dd;const q=avanca(GUIA.G,GUIA.s,L,GUIA.and);if(q){GUIA.s=Math.max(GUIA.s,q.s);GUIA.and=0;}else if((maisPerto(GUIA.G,L)||{d:999}).d>80)Object.assign(GUIA,{G:null,man:[],s:0,and:0});}}
+ if(GUIA.G)return;if(ini&&G.L&&p&&valeLL(p)&&distM(L,p)>300)guiaPede(p);else if(V.fora&&V.fora.dito){const q=maisPerto(G,L,Math.min(G.L-1,V.s+50),Math.min(G.L,V.s+4000));if(q)guiaPede(noMetro(G,q.s+150));}}
+
+/* ---------- voz ---------- */
+function vozLiga(){return Voz.iniciar({pref:{on:PREF.voz!=='off',voz:PREF.vozId,vol:PREF.vol,vel:PREF.vel}});}
+let ULT='';
+function fala(t,o){ULT=t;if(VG&&PREF.voz!=='off')VG.falas++;return Voz.falar(t,o);}
+const comDetalhe=()=>treino()||PREF.voz==='completa';
+/* fala cada distância uma vez só. No treino, também a 800 m */
+function cadencia(k,d,kmh,f){if(d<0)return;const n=Voz.passo(d,kmh,VG.cfg.raio)||(treino()&&d<=800?.5:0);if(n>(VZ[k]||0)){/* perto do próximo aviso, um só basta */VZ[k]=n===.5&&d<550?1:n===1&&d<220?2:n;f(n,Voz.dist(d));}}
+function vozAnda(ev){const V=VG.V,T=VG.T,G=T.G,kmh=V.u.v,ult=T.P.length-1;let pulou=false;
+ for(const e of ev){const p=T.P[e.i];
+  if(e.e==='chegou'){Voz.som('chegada');fala(e.i===ult?'Fim da linha: '+p.n+'.':'Ponto '+(e.i+1)+': '+p.n+'.',{prio:2,id:'cheg',ttl:6000});}
+  else if(e.e==='feito'&&comDetalhe()&&T.P[e.i+1]&&(!G.L||V.s==null||T.P[e.i+1].pm-V.s>(treino()?850:450))){/* mais perto que isso, o aviso de distância já diz tudo */const q=T.P[e.i+1],r=treino()?null:ritmo(T,V,Date.now());fala('Próximo ponto: '+q.n+(q.r?', '+q.r:'')+'.'+(q.hr&&!treino()?' Programado '+q.hr+'.':'')+(r&&r.k!=='ok'?' '+ritmoTx(r)+'.':''),{prio:3,id:'prox'});}
+  else if(e.e==='pulado'&&e.st==='pulado'&&treino()&&!pulou){pulou=true;fala('Passamos o ponto. Siga em frente, sem problema. Ele fica anotado para rever.',{prio:2,id:'pulo'});}
+  else if(e.e==='fora'){Voz.som('atencao');fala(treino()?'Saímos do trajeto. Sem pressa, siga com atenção. Vou mostrar o caminho de volta.':'Fora do trajeto. Veja o caminho de volta na tela.',{prio:0,id:'fora'});}
+  else if(e.e==='voltou')fala('De volta ao trajeto.',{prio:2,id:'fora'});}
+ if(V.fora||(V.s==null&&GUIA.G)){if(GUIA.G){const m=GUIA.man.find(m=>m.m>GUIA.s+8);if(m&&m.k!=='chegada')cadencia('g'+GUIA.em+'_'+m.m,m.m-GUIA.s,kmh,(n,d)=>fala(manFrase(m,n<3?d:''),{prio:1,id:'man',ttl:n<3?8000:4000}));}if(V.fora)return;}
+ const i=proxPonto(V),p=T.P[i];
+ if(V.s==null){if(p&&valeLL(p)&&!V.P[i].st)cadencia('p'+i,distM(V.u,p),kmh,(n,d)=>n<3&&fala('Ponto '+(i+1)+', '+p.n+', em '+d+'.',{prio:2,id:'ponto'}));return;}
+ for(const c of T.cer)if(c.s!=null&&V.s<=c.s&&c.s-V.s<=300&&!VZ['c'+c.id]){VZ['c'+c.id]=1;Voz.som('atencao');fala('Atenção em '+Voz.dist(c.s-V.s)+': '+c.nome+'.',{prio:0,id:'cerca'});}
+ const m=proxMan(T,V);if(m&&m.k!=='chegada'&&(m.k!=='frente'||comDetalhe()))cadencia('m'+m.m,m.m-V.s,kmh,(n,d)=>fala(manFrase(m,n<3?d:''),{prio:1,id:'man'+Math.round(m.m),pos:m.m,ttl:n<3?8000:4000}));
+ if(p&&!V.P[i].st)cadencia('p'+i,p.pm-V.s,kmh,(n,d)=>{if(n>=3)return;const det=comDetalhe();if(n<2&&!det)return;fala('Ponto em '+d+': '+p.n+(n<2&&p.r?', '+p.r:'')+'.'+(n<2&&p.dica?' '+p.dica:''),{prio:2,id:'ponto',pos:p.pm});});}
+const ritmoTx=r=>r.k==='ok'?'No horário':Math.abs(r.min)+(Math.abs(r.min)===1?' minuto ':' minutos ')+(r.min<0?'adiantado':'atrasado');
+/* o que o botão “repetir” e o botão do volante dizem */
+function resumoFalado(){if(!VG||VG.fim)return;const V=VG.V,T=VG.T,i=proxPonto(V),p=T.P[i];if(!p){fala('Todos os pontos já passaram.',{prio:0,id:'resumo'});return;}const falta=V.P.filter(x=>!x.st||x.st==='aqui').length,d=V.s!=null&&T.G.L?p.pm-V.s:V.u&&valeLL(p)?distM(V.u,p):null,r=treino()?null:ritmo(T,V,Date.now()),a=cabAcao();
+ fala((a.fala&&!V.fora?a.fala+' ':'')+'Próximo ponto, '+p.n+(d!=null&&d>0?', em '+Voz.dist(d):'')+'. '+(falta===1?'É o último ponto.':'Faltam '+falta+' pontos.')+(r?' '+ritmoTx(r)+'.':''),{prio:0,id:'resumo',ttl:12000});}
+/* botão do volante ou do fone (opcional): o navegador só entrega o botão a quem toca mídia, por isso o áudio mudo em repetição */
+const VOL={a:null};
+function audioMudo(){const n=48000,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),s=(o,t)=>[...t].forEach((c,i)=>{b[o+i]=c.charCodeAt(0);});s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,'data');v.setUint32(40,n,true);return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));}
+async function volanteLiga(f){if(!navigator.mediaSession)return false;try{if(!VOL.a){VOL.a=new Audio(audioMudo());VOL.a.loop=true;}await VOL.a.play();const h=()=>{f();VOL.a.play().catch(()=>{});navigator.mediaSession.playbackState='playing';};navigator.mediaSession.metadata=new MediaMetadata({title:'Resumo da viagem',artist:'Estúdio de Rotas Motorista'});for(const k of['play','pause','nexttrack','previoustrack'])try{navigator.mediaSession.setActionHandler(k,h);}catch(e){}navigator.mediaSession.playbackState='playing';return true;}catch(e){return false;}}
+function volanteDesliga(){if(VOL.a)VOL.a.pause();if(navigator.mediaSession){for(const k of['play','pause','nexttrack','previoustrack'])try{navigator.mediaSession.setActionHandler(k,null);}catch(e){}navigator.mediaSession.playbackState='none';}}
+
+/* ---------- cabine ---------- */
+const poe=(id,h)=>{const e=$(id);if(e._h!==h){e._h=h;e.innerHTML=h;}};
+/* próxima ação: k = desenho, g = giro da bússola, m = metros, tx = rua ou instrução */
+function cabAcao(){const V=VG.V,T=VG.T,G=T.G,u=V.u||GPS.u;if(!u||gpsMudo())return{k:'frente',tx:GPS.erro||'Procurando o sinal do GPS',cl:'fora',mudo:true};
+ const rumo=M.vis?M.vis.r:u.hd!=null&&u.v>5?u.hd:G.L&&V.s!=null?rumoEm(G,V.s):0,reta=(p,tx,cl)=>({k:'frente',g:giro(rumo,rumoAB(u,p)),m:distM(u,p),tx,cl});
+ if(GUIA.G){const m=GUIA.man.find(m=>m.m>GUIA.s+8);if(m)return{k:m.k,m:m.m-GUIA.s,tx:m.k==='chegada'?(V.s==null?'Ponto 1':'De volta ao trajeto'):cap(manTxt(m)),cl:V.fora?'fora':''};}
+ if(G.L&&V.s!=null){if(V.fora&&V.fora.dito){const q=maisPerto(G,u,V.s);return reta(noMetro(G,q.s),'Volte ao trajeto','fora');}const m=proxMan(T,V);if(!m||m.k==='chegada')return{k:'chegada',m:Math.max(0,G.L-V.s),tx:'Fim da linha'};return{k:m.k,m:Math.max(0,m.m-V.s),tx:m.rua||cap(manTxt(m)),fala:manFrase(m,Voz.dist(m.m-V.s))};}
+ const i=proxPonto(V),p=T.P[i];return p&&valeLL(p)?reta(p,V.s==null&&!i?'Vá até o ponto 1':'Ponto '+(i+1)):{k:'chegada',m:0,tx:'Fim da linha'};}
+function cabPinta(){if(!VG||VG.fim)return;const V=VG.V,T=VG.T,G=T.G,a=cabAcao(),s=seta(a.k,a.g),dist=a.mudo?'':a.k==='chegada'&&a.m<30?'Chegou':distTx(a.m),i=proxPonto(V),p=T.P[i],hud=PREF.modo==='hud'||(PREF.modo==='mapa'&&!!M.falhou);
+ const faixa=treino()?'<div class="faixa">Treino</div>':'';$('placa').className=a.cl||'';$('placa').hidden=hud;
+ poe('placa',s+`<div class="dist">${dist||'Sem GPS'}</div><div class="rua">${esc(a.tx)}</div>`);poe('hud',s+`<div class="dist">${dist||'Sem GPS'}</div><div class="rua">${esc(a.tx)}</div><div>${hud&&M.falhou&&PREF.modo==='mapa'?esc(M.falhou):''}</div>`);
+ const d=p?V.P[i].st==='aqui'?0:V.s!=null&&G.L?p.pm-V.s:V.u&&valeLL(p)?distM(V.u,p):null:null,r=treino()?null:ritmo(T,V,Date.now()),falta=V.P.filter(x=>!x.st||x.st==='aqui').length;
+ poe('escuro',(faixa?'<div>Treino</div>':'')+`<div class="dist">${d==null?'':V.P[i].st==='aqui'?'No ponto':distTx(Math.max(0,d))}</div><div>${p?esc(p.n):'Fim da linha'}</div><div class="fixo">Não aperte o botão de bloquear: o GPS para.</div>`);
+ poe('cabInfo',(p?`<div class="prox"><div class="nome">${esc(p.n)}</div><div class="q">${V.P[i].st==='aqui'?'No ponto':d==null?'':distTx(Math.max(0,d))}</div><div class="ref">${esc(p.r)}</div></div>`:'<div class="prox"><div class="nome">Todos os pontos passaram</div></div>')+
+  `<div class="ritmo">${r?`<span class="luz ${r.k}">${r.k==='ok'?RITMO.ok:RITMO[r.k]+' '+Math.abs(r.min)+' min'}</span>`:''}${p&&p.hr&&!treino()?`<span>Previsto ${esc(p.hr)}</span>`:''}<span class="mudo">${falta===1?'Falta 1 ponto':'Faltam '+falta+' pontos'}</span></div>`);
+ poe('cabProx',p?T.P.slice(i+1,i+9).map(q=>`<li><b>${esc(treino()?'':q.hr)||'–'}</b><span>${esc(q.n)}</span></li>`).join(''):'');
+ poe('cabFaixa',faixa);}
+/* botões: só existem com o veículo parado */
+function cabAcoes(){if(!VG||VG.fim)return;const b=(a,i,t,x='')=>`<button class="bt ${x}" data-a="${a}">${i?ic(i):''}<span>${t}</span></button>`,fim=VG.V.P.every(p=>p.st&&p.st!=='aqui')||(VG.V.P.at(-1)||{}).st==='aqui';
+ poe('cabAcoes',andando()?`<div class="presa">${ic('cadeado')}Os botões voltam quando o veículo parar</div>`:VG.oc1?`<div class="acoes tipos">${OCOR.map(([k,t])=>`<button class="bt" data-a="ocTipo" data-k="${k}">${ic(k)}<span>${t}</span></button>`).join('')}<button class="bt fimv" data-a="ocFecha">Voltar</button></div>`:
+  VG.enc1?`<p>Ainda ${VG.V.P.filter(p=>!p.st).length===1?'falta 1 ponto':'faltam '+VG.V.P.filter(p=>!p.st).length+' pontos'}. Encerrar agora?</p><div class="par"><button class="bt perigo" data-a="encerraSim">Encerrar</button><button class="bt p" data-a="encerraNao">Continuar a viagem</button></div>`:
+  `<div class="acoes">${b('repetir','repetir','Repetir')}${b('silenciar',PREF.voz==='off'?'mudo':'som',PREF.voz==='off'?'Ligar voz':'Silenciar')}${b('modo','modo',MODOS.find(m=>m[0]===PREF.modo)[1])}${b('ocorrencia','alerta','Ocorrência')}<button class="bt fimv ${fim?'p':''}" data-a="encerrar">${treino()?'Encerrar treino':'Encerrar viagem'}</button></div>`);}
+function cabModo(){if(!VG||VG.fim)return;const m=PREF.modo,hud=m==='hud'||(m==='mapa'&&!!M.falhou);$('cabine').className=m==='escura'?'escura':'';$('hud').hidden=!hud;$('placa').hidden=hud;$('credito').hidden=hud||m!=='mapa';if(m==='mapa'&&!M.falhou)mapaAbre();else mapaFecha();cabPinta();}
+Object.assign(ACOES,{
+ repetir:()=>resumoFalado(),
+ silenciar:async()=>{const on=PREF.voz==='off';await prefMuda(on?{voz:PREF.vozAntes||'essencial'}:{vozAntes:PREF.voz,voz:'off'});if(!on)Voz.calar();await vozLiga();cabAcoes();recado(on?'Voz ligada':'Voz desligada');},
+ modo:async()=>{const i=MODOS.findIndex(m=>m[0]===PREF.modo);await prefMuda({modo:MODOS[(i+1)%MODOS.length][0]});cabModo();cabAcoes();},
+ ocorrencia:()=>{VG.oc1=true;cabAcoes();},ocFecha:()=>{VG.oc1=false;cabAcoes();},
+ ocTipo:e=>{const u=VG.V.u||GPS.u;VG.V.oc.push({k:e.dataset.k,at:isoDe(Date.now()),ll:u?[+u.lat.toFixed(6),+u.lon.toFixed(6)]:null,obs:''});VG.oc1=false;salvaVG(true);cabAcoes();recado(OCOR_TX[e.dataset.k]+': anotado');},
+ encerrar:()=>{if(VG.V.P.some(p=>!p.st)){VG.enc1=true;cabAcoes();return;}return viagemEncerra();},encerraSim:()=>viagemEncerra(),encerraNao:()=>{VG.enc1=false;cabAcoes();}
+});
+/* ===================== App do motorista · telas =====================
+ Tudo aqui só abre com o veículo parado: tela() passa pelo mesmo porteiro (telaPode) das janelas e dos botões. */
+let TL={nome:'',arg:{}},PENDE=null,PINT='',ITEM=0,STREAM=null;
+function tela(nome,arg={}){if(!telaPode(nome)){PENDE={nome,arg};return false;}cameraFecha();TL={nome,arg};const e=$('tela');e.innerHTML=TELAS[nome](arg);e.hidden=false;window.scrollTo(0,0);if(LIGA[nome])LIGA[nome](arg);const h=e.querySelector('h1');if(h){h.tabIndex=-1;h.focus({preventScroll:true});}return true;}
+/* redesenha a tela de consulta aberta quando algo muda por baixo (envio saiu, pacote novo) */
+function pinta(){if((!VG||VG.fim)&&['inicio','envios','aparelho'].includes(TL.nome)&&!andando()){const y=window.scrollY;$('tela').innerHTML=TELAS[TL.nome](TL.arg);if(LIGA[TL.nome])LIGA[TL.nome](TL.arg);window.scrollTo(0,y);}}
+const topo=(t,volta,arg)=>`<header class="topo">${volta?`<button class="volta" data-a="ir" data-t="${volta}"${arg?` data-g="${esc(JSON.stringify(arg))}"`:''} aria-label="Voltar">${ic('volta')}</button>`:''}<h1>${t}</h1></header>`;
+const bt=(a,t,x='',d='')=>`<button class="bt ${x}" data-a="${a}" ${d}>${t}</button>`;
+const ir=(t,tx,x='',g)=>bt('ir',tx,x,`data-t="${t}"${g?` data-g="${esc(JSON.stringify(g))}"`:''}`);
+const nota=(t,c='')=>`<p class="nota ${c}">${t}</p>`;
+const fichas=(L,at,a,rot)=>`<div class="fichas" role="group" aria-label="${rot}">${L.map(([k,t])=>`<button class="ficha" data-a="${a}" data-k="${esc(k)}" aria-pressed="${k===at}">${esc(t)}</button>`).join('')}</div>`;
+const erro=t=>{const e=$('erro');if(e){e.textContent=t;e.hidden=!t;if(t)e.scrollIntoView({block:'center'});}};
+const ERRO='<p id="erro" class="erro" role="alert" hidden></p>';
+const linhaDe=k=>PAC&&PAC.L.find(l=>l.k===k),viagemDe=rid=>{for(const l of(PAC&&PAC.L)||[]){const t=l.T.find(t=>t.id===rid);if(t)return{l,t};}return null;};
+const primeiroNome=()=>cap(String((SES&&SES.nome)||'').trim().split(/\s+/)[0].toLowerCase());
+const inteiro=s=>{const d=String(s||'').replace(/\D/g,'');return d&&d.length<8?+d:null;};
+const frotaDe=pre=>((PAC&&PAC.frota)||[]).find(f=>f.pre===pre);
+const checklist=()=>(PAC&&PAC.ck)||[];
+const MOTIVOS=['Painel trocado ou consertado','A última leitura estava errada','O veículo rodou sem registro','Outro motivo'];
+const dirSelo=d=>`<span class="selo" style="color:var(--${d==='VOLTA'?'ok':'seta'})">${d}</span>`;
+
+const TELAS={
+ aberto:()=>topo('O app já está aberto')+nota('Feche a outra janela do app do motorista. Esta abre sozinha em seguida.'),
+ codigo:a=>topo('Ligar este aparelho à unidade',UN?'aparelho':'')+(a.novo?nota('Este aparelho já está ligado a uma unidade. Se continuar, ele troca de unidade e você entra de novo.'):'')+`<p>Peça à operação o código que começa com <b>RSM1-</b> ou leia o QR do Estúdio.</p><label class="campo">Código da unidade<textarea id="cod" autocapitalize="off" autocomplete="off" spellcheck="false">${esc(a.cod||'')}</textarea></label>${ERRO}<video id="camera" class="camera" playsinline muted hidden></video><div class="fim">${bt('codigoOk',a.novo?'Trocar de unidade':'Continuar','p largo')}${'BarcodeDetector'in window&&navigator.mediaDevices?bt('camera','Ler o QR com a câmera','largo'):'<p class="mudo peq">Este navegador não lê QR. Cole o código que a operação mandou.</p>'}</div>`,
+ entrar:a=>topo('Entrar')+(a.msg?nota(esc(a.msg)):'')+`<p>Use a sua matrícula e o PIN que a operação entregou.</p><label class="campo">Matrícula<input id="mat" inputmode="numeric" autocomplete="off" autocapitalize="off" maxlength="20" value="${esc((SES&&SES.mat)||'')}"></label><label class="campo">PIN<input id="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>${ERRO}<div class="fim">${bt('entrar','Entrar','p largo')}${pendentes().length?ir('envios','Ver envios que ainda não saíram ('+pendentes().length+')','largo'):''}${SES?ir('inicio','Agora não','largo'):bt('ir','Usar outra unidade','largo','data-t="codigo"')}</div>`,
+ pin:()=>topo('Escolha o seu PIN')+`<p>O PIN que você recebeu é provisório. Escolha um de 4 números que só você saiba.</p>${PINT?'':'<label class="campo">PIN atual<input id="pinA" type="password" inputmode="numeric" autocomplete="off" maxlength="6"></label>'}<label class="campo">PIN novo<input id="pinN" type="password" inputmode="numeric" autocomplete="off" maxlength="4"></label><label class="campo">Repita o PIN novo<input id="pinR" type="password" inputmode="numeric" autocomplete="off" maxlength="4"></label>${ERRO}<div class="fim">${bt('pinOk','Guardar o PIN','p largo')}</div>`,
+ revogado:a=>topo('Acesso encerrado')+nota(esc(a.msg||'A operação encerrou o acesso deste aparelho.'),'mal')+`<p>As linhas, as fotos e os mapas foram apagados daqui.${pendentes().length?' Os <b>'+pendentes().length+' envios</b> que ainda não saíram continuam guardados: eles seguem quando a mesma matrícula entrar de novo, ou podem ser exportados agora.':''}</p><div class="fim">${pendentes().length?bt('exportar','Exportar os envios','largo'):''}${ir('entrar','Entrar de novo','p largo')}</div>`,
+ inicio:()=>{const h=new Date().getHours(),pd=pendentes().length,env=FILA.filter(f=>f.st==='enviado').length;return topo((h<12?'Bom dia':h<18?'Boa tarde':'Boa noite')+(primeiroNome()?', '+esc(primeiroNome()):''))+(SES&&SES.cai?nota('A sua entrada venceu. O app funciona, mas só recebe e envia depois que você entrar de novo.')+ir('entrar','Entrar de novo'):'')+(ANTIGO?nota('Há uma versão obrigatória do app ('+esc(ANTIGO)+'). Feche o turno e atualize em Aparelho.','mal'):'')+
+  (TUR?`<section class="bloco"><h2>Veículo ${esc(TUR.pre)}</h2><p>Turno aberto às ${hora(TUR.ini)}. ${TUR.viagens.length?(TUR.viagens.length===1?'1 viagem':TUR.viagens.length+' viagens')+', '+nBR(TUR.km,1)+' km pelo GPS.':'Nenhuma viagem ainda.'}</p></section>${ir('linhas','Começar uma viagem','p largo',{kind:'operacao'})}${ir('fechar','Fechar o turno','largo')}`:
+   PAC?`<p>Para começar, escolha o veículo e faça o checklist.</p>${ir('abertura','Abrir o turno','p largo')}`:nota(online()?'Nenhuma linha liberada para o app ainda. Fale com a operação.':'Sem internet e sem linhas guardadas neste aparelho. Conecte uma vez para baixar.'))+
+  (PAC?ir('linhas','Aprender um trajeto','largo',{kind:'treino'}):'')+`<div class="tres fim">${ir('voz','Voz e tela')}${ir('envios','Envios'+(pd?' ('+pd+' na fila)':''))}${ir('aparelho','Aparelho')}</div><p class="mudo peq">${pd?(pd===1?'1 envio espera':pd+' envios esperam')+' a internet. ':''}${env?(env===1?'1 envio entregue':env+' envios entregues')+', à espera da importação. ':''}${online()?'':'Você está sem internet; o app continua funcionando.'}</p>`;},
+
+ /* ---------- abertura do turno ---------- */
+ abertura:()=>{const r=RASC.ab||(RASC.ab={id:novoId(Date.now(),crypto.randomUUID()),ini:Date.now(),pre:'',hod:'',mot:'',motTx:'',lIni:PREF.local||'Garagem',ck:{},ordem:null,t0:0}),f=frotaDe(r.pre),U=[...new Set([...PREF.ultimos,...((PAC&&PAC.frota)||[]).map(f=>f.pre)])].slice(0,6);
+  return topo('Abrir o turno','inicio')+`<section class="bloco"><label class="campo">Prefixo do veículo<input data-r="ab.pre" id="pre" autocapitalize="characters" autocomplete="off" maxlength="20" value="${esc(r.pre)}"></label>${U.length?fichas(U.map(x=>[x,x]),r.pre,'prefixo','Veículos usados por último'):''}<div id="preNota">${preNota(r,f)}</div></section>
+   <section class="bloco"><label class="campo">Hodômetro agora (km)<input data-r="ab.hod" id="hod" inputmode="numeric" autocomplete="off" maxlength="9" value="${esc(r.hod)}"></label><div id="hodNota">${hodNota(r)}</div><label class="campo">Local de início<input data-r="ab.lIni" autocomplete="off" maxlength="80" value="${esc(r.lIni)}"></label></section>${ERRO}<div class="fim">${bt('abre2','Ir para o checklist','p largo')}</div>`;},
+ checklist:()=>{const r=RASC.ab,ck=checklist(),G={frio:'Veículo frio',op:'Veículo em operação',extra:'Itens deste contrato'};if(!r.ordem||r.ordem.length!==ck.length)r.ordem=embaralha(ck).map(c=>c.k);if(!r.t0)r.t0=Date.now();ITEM=Date.now();rascLogo();
+  return topo('Checklist do veículo '+esc(r.pre),'abertura')+`<p>Olhe cada item no veículo antes de marcar. <b>S</b> satisfatório, <b>N</b> não satisfatório, <b>X</b> não inspecionado.</p>${['frio','op','extra'].map(g=>{const L=r.ordem.map(k=>ck.find(c=>c.k===k)).filter(c=>c&&(c.g||'extra')===g);return L.length?`<section class="bloco"><h2>${G[g]}</h2><div>${L.map(ckItem).join('')}</div></section>`:'';}).join('')}${ERRO}<div class="fim">${bt('abreEnvia','Abrir o turno','p largo')}</div><input type="file" id="ckFoto" accept="image/*" capture="environment" hidden>`;},
+ aberto2:a=>topo('Turno aberto')+(a.n?nota((a.n===1?'O item marcado N foi':'Os '+a.n+' itens marcados N foram')+' para a oficina agora. Você decide com a operação se o veículo sai assim.'):nota('Checklist guardado. Boa viagem.','bem'))+`<div class="fim">${ir('linhas','Começar uma viagem','p largo',{kind:'operacao'})}${ir('inicio','Voltar ao início','largo')}</div>`,
+
+ /* ---------- escolha da viagem ---------- */
+ linhas:a=>{const tr=a.kind==='treino',ag=minDe(Date.now()),d=new Date().getDay(),L=((PAC&&PAC.L)||[]),J=tr?[]:L.flatMap(l=>l.T.map(t=>({l,t,x:Math.abs(difMin(ag,hMin(t.t0)??ag+720))}))).filter(j=>(!(j.t.dias||[]).length||j.t.dias.map(Number).includes(d))&&j.x<=90).sort((p,q)=>p.x-q.x).slice(0,6);
+  return topo(tr?'Qual trajeto você quer aprender?':'Qual viagem?','inicio')+(J.length?`<h2>Perto deste horário</h2><ul class="lista">${J.map(j=>`<li>${vItem(j.l,j.t,a.kind)}</li>`).join('')}</ul>`:'')+`<h2>${J.length?'Todas as linhas':'Linhas'}</h2><ul class="lista">${L.map(l=>`<li><button class="item" data-a="ir" data-t="linha" data-g="${esc(JSON.stringify({k:l.k,kind:a.kind}))}"><span class="hora">${esc(l.cod)}</span><span><span class="mudo peq">${esc(l.bairros||l.fr||'')}</span></span><span></span></button></li>`).join('')}</ul>`;},
+ linha:a=>{const l=linhaDe(a.k);return topo(esc(l.cod),'linhas',{kind:a.kind})+`<p class="mudo">${esc(l.bairros||'')}</p><ul class="lista">${[...l.T].sort((p,q)=>(hMin(p.t0)||0)-(hMin(q.t0)||0)).map(t=>`<li>${vItem(l,t,a.kind)}</li>`).join('')}</ul>`;},
+ viagem:a=>{const{l,t}=viagemDe(a.rid),tr=a.kind==='treino',E=extHoje(t,Date.now()),ext=E.find(x=>x.k===a.ext),T=preparaViagem(t,PAC,ext),feitas=a.prontos;
+  return(tr?'<div class="treino">Treino</div>':'')+topo(esc(l.cod)+', '+t.dir.toLowerCase(),'linha',{k:l.k,kind:a.kind})+`<section class="bloco"><p><b>${esc(T.li)}</b>${T.t0?' às '+esc(T.t0):''}<br>até <b>${esc(T.lf)}</b>${T.t1?' às '+esc(T.t1):''}</p><p class="mudo">${T.P.length} pontos${T.G.L?', '+nBR(T.G.L/1000,1)+' km':''}${T.est?', horário estimado':''}</p>${T.G.L?'':nota('Linha ainda sem traçado: o app mostra os pontos em ordem, sem manobras.')}${E.length?`<h2>Itinerário de hoje</h2>${fichas([['','Normal'],...E.map(x=>[x.k,x.n])],a.ext||'','extensao','Itinerário de hoje')}`:''}</section>
+   ${tr?ir('estudo','Estudar os pontos, parado','p largo',{rid:t.id,ext:a.ext||'',i:0}):`<section class="bloco"><label class="campo">Hodômetro agora (km)<input id="hodV" inputmode="numeric" autocomplete="off" maxlength="9" value="${TUR&&TUR.hod!=null?TUR.hod:''}"></label></section>`}
+   <section class="bloco"><h2>Na cabine</h2>${fichas(MODOS,PREF.modo,'prefModo','Modo de cabine')}<h2>Voz</h2>${fichas(VOZES,PREF.voz,'prefVoz','Quanto a voz fala')}<p class="mudo peq">Com o veículo andando, a tela não aceita toque. Deixe tudo pronto antes de sair.</p></section>
+   <section class="bloco"><h2>Sem internet na rota?</h2><div id="mapaEst" class="estado"><i>…</i><span>Conferindo o que já está guardado</span></div>${T.G.L?bt('mapaBaixa','Baixar mapa desta rota','largo'):''}</section>${ERRO}<div class="fim">${bt('viagemIni',tr?'Fazer a prática no ônibus':'Iniciar a viagem',(tr?'':'p ')+'largo')}</div>`;},
+ fimviagem:()=>{const V=VG.V,n=s=>V.P.filter(p=>p.st===s).length,r=RASC.fv||(RASC.fv={hod:''}),lac=V.lac.reduce((a,l)=>a+(l.fim-l.ini),0)/60e3;return topo('Viagem encerrada')+`<section class="bloco"><h2>${esc(VG.cod)}, ${esc(VG.T.dir.toLowerCase())}</h2><p>Das ${hora(VG.ini)} às ${hora(VG.fim)}, ${nBR(VG.km.gps,1)} km pelo GPS.</p><p>${n('parou')} pontos com parada, ${n('passou')} sem parar${n('pulado')?', <b>'+n('pulado')+' não atendidos</b>':''}${n('sem_gps')?', '+n('sem_gps')+' sem GPS':''}.</p>${lac>=1?nota('O GPS ficou '+Math.round(lac)+' min sem registrar. Isso aparece no PDM como falta de sinal, não como desvio.'):''}</section>
+   <section class="bloco"><label class="campo">Hodômetro no fim (km)<input data-r="fv.hod" id="hodF" inputmode="numeric" autocomplete="off" maxlength="9" value="${esc(r.hod)}"></label><div id="recNota">${recNota(VG.hodIni,inteiro(r.hod))}</div></section>
+   <section class="bloco"><h2>Aconteceu alguma coisa?</h2><div class="fichas">${OCOR.map(([k,t])=>`<button class="ficha" style="font-size:17px" data-a="ocDepois" data-k="${k}">${t}</button>`).join('')}</div>${V.oc.map((o,i)=>`<label class="campo">${esc(OCOR_TX[o.k])}, às ${hora(Date.parse(o.at))}<textarea data-oc="${i}" maxlength="300" placeholder="Conte o que houve (opcional)">${esc(o.obs)}</textarea></label>`).join('')}</section><div class="fim">${bt('viagemEnvia','Guardar e enviar','p largo')}<p class="mudo peq">Sem o hodômetro, a conferência fica para o fechamento do turno.</p></div>`;},
+ fechar:()=>{const r=RASC.fc||(RASC.fc={hod:TUR.hod!=null&&TUR.viagens.length?String(TUR.hod):'',lFim:PREF.local||'Garagem',obs:'',visto:null});return topo('Fechar o turno','inicio')+`<section class="bloco"><p>Veículo <b>${esc(TUR.pre)}</b>, aberto às ${hora(TUR.ini)} com ${nBR(TUR.hodIni)} km.</p><label class="campo">Hodômetro final (km)<input data-r="fc.hod" id="hodT" inputmode="numeric" autocomplete="off" maxlength="9" value="${esc(r.hod)}"></label><div id="turNota">${turNota(inteiro(r.hod))}</div><label class="campo">Local do fim<input data-r="fc.lFim" autocomplete="off" maxlength="80" value="${esc(r.lFim)}"></label><label class="campo">Observação (opcional)<textarea data-r="fc.obs" maxlength="300">${esc(r.obs)}</textarea></label></section>${ERRO}<div class="fim">${bt('turnoFecha','Fechar o turno','p largo')}</div>`;},
+
+ /* ---------- aprendendo o trajeto ---------- */
+ estudo:a=>{const E=estudoDe(a),T=E.T,p=T.P[a.i],G=E.peg.filter(x=>x.i===a.i),ult=a.i===T.P.length-1,RS=G.some(x=>x.k==='ponto')?p.rest.slice(1):p.rest;/* a 1ª orientação já está no aviso amarelo */return`<div class="treino">Treino</div>`+topo('Ponto '+(a.i+1)+' de '+T.P.length,'viagem',{rid:a.rid,kind:'treino',ext:a.ext})+`<div class="barra" role="img" aria-label="${a.i+1} de ${T.P.length} pontos"><i style="width:${(a.i+1)/T.P.length*100}%"></i></div><div id="estFoto"><div class="fotop semf">${p.f?'Carregando a foto':'Ponto sem foto'}</div></div><section class="bloco"><h2>${esc(p.n)}</h2>${p.r?`<p>${esc(p.r)}</p>`:''}${p.hr?`<p class="mudo">Previsto às ${esc(p.hr)}</p>`:''}${p.dica?nota('<b>Dica:</b> '+esc(p.dica)):''}${G.length?`<ul class="pega" aria-label="Atenção neste trecho">${G.map(x=>`<li>${esc(x.t)}</li>`).join('')}</ul>`:''}${p.asp.length?`<p class="peq"><b>Alertas de segurança:</b> ${esc(p.asp.join('; '))}.</p>`:''}${RS.length?`<p class="peq"><b>Orientações:</b> ${esc(RS.join(' '))}</p>`:''}</section>
+   <div class="par">${bt('estOuve','Ouvir')}${valeLL(p)?bt('rua','Ver na rua','',online()?'':'disabled'):''}</div><div class="par fim">${a.i?bt('estAnda','Anterior','','data-n="-1"'):''}${ult?bt('estFim','Concluir o estudo','p'):bt('estAnda','Próximo ponto','p','data-n="1"')}</div>`;},
+ estudado:a=>`<div class="treino">Treino</div>`+topo('Estudo concluído')+`<p>Você viu os ${a.n} pontos. Agora vale fazer a prática no ônibus: sem régua de horário, com aviso a 800, 400 e 100 metros.</p><div class="fim">${ir('viagem','Preparar a prática','p largo',{rid:a.rid,kind:'treino',ext:a.ext})}${ir('inicio','Voltar ao início','largo')}</div>`,
+ boletim:({T,D,km,prontos})=>`<div class="treino">Treino</div>`+topo('Boletim de domínio')+`<section class="bloco">${D.parcial?`<h2>Parcial, sem nota</h2><p>${T.G.L?'O GPS falhou em mais de 10% do trajeto. Refaça o treino para ter a nota.':'A linha ainda não tem traçado; sem ele não há nota.'}</p>`:`<div class="nota10">${D.total}%</div><p>${D.total>=90?'Você conhece bem este trajeto.':D.total>=70?'Falta pouco. Reveja os pontos abaixo.':'Vale estudar de novo antes da próxima prática.'}</p>`}<div class="medidas"><p><b>${D.pontos}%</b>pontos na ordem</p><p><b>${D.trajeto}%</b>do trajeto na rota</p><p><b>${D.manobras}%</b>manobras certas</p></div><p class="mudo peq">Sugestão de pronto: 90% ou mais em 2 dias diferentes (${Math.min(2,prontos)} de 2). Quem libera é a operação. A nota mede o conhecimento da rota, não o jeito de dirigir.</p></section>${D.rever.length?`<h2>Para rever</h2><ul class="lista">${D.rever.map(r=>`<li><button class="item" data-a="ir" data-t="estudo" data-g="${esc(JSON.stringify({rid:T.id,ext:T.ext,i:r.i}))}"><span class="hora">${r.i+1}</span><span><b>${esc(T.P[r.i].n)}</b><span class="mudo peq">${esc(r.por)}</span></span><span></span></button></li>`).join('')}</ul>`:nota('Nenhum ponto para rever.','bem')}<div class="fim">${ir('inicio','Voltar ao início','p largo')}</div>`,
+
+ /* ---------- voz, envios e aparelho ---------- */
+ voz:()=>{const L=Voz.vozes(),e=Voz.estado(),v=Math.round(PREF.vol*100),r=Math.round(PREF.vel*100);return topo('Voz e tela','inicio')+`<section class="bloco"><h2>Quanto a voz fala</h2>${fichas(VOZES,PREF.voz,'prefVoz','Quanto a voz fala')}<p class="mudo peq">Essencial: manobras, chegada, desvio e cercas. Completa: também a referência, a dica e o horário de cada ponto.</p><label class="campo">Voz<select id="vozId"><option value="">A melhor em português</option>${L.map(x=>`<option value="${esc(x.id)}" ${x.id===PREF.vozId?'selected':''}>${esc(x.nome)} (${esc(x.motivo)})</option>`).join('')}</select></label><label class="campo">Volume<input type="range" id="vozVol" min="30" max="100" step="10" value="${v}"></label><label class="campo">Velocidade<input type="range" id="vozVel" min="70" max="140" step="10" value="${r}"></label><p id="vozEst" class="mudo peq">${esc(e.motivo||'')}</p>${bt('vozTesta','Testar voz','p largo')}</section>
+   <section class="bloco"><h2>Tela</h2>${fichas([['auto','Automática'],['dia','Dia'],['noite','Noite']],PREF.tema,'prefTema','Cores da tela')}<p class="mudo peq">Automática: muda com a altura do sol, só com o veículo parado.</p></section>
+   <section class="bloco"><h2>Botão do volante ou do fone</h2><p>Um toque no botão de tocar ou pausar fala o próximo ponto. Pode pausar a música do ônibus, por isso vem desligado.</p>${fichas([['','Desligado'],['1','Ligado']],PREF.volante?'1':'','prefVolante','Botão do volante')}${bt('volanteTesta','Testar por 10 segundos','largo')}<p id="volEst" role="status"></p></section>`;},
+ envios:()=>{const L=[...FILA].sort((a,b)=>b.criado-a.criado).slice(0,60),pd=pendentes();const S={espera:['…','Na fila'],enviado:['✓','Enviado'],importado:['✓✓','Importado pela operação'],recusado:['!','Recusado']};return topo('Envios',SES?'inicio':'entrar')+(pd.length?`<div class="par">${SES?bt('enviaJa','Enviar agora','p'):''}${bt('exportar','Exportar os que não saíram')}</div>`:'')+(L.length?`<ul class="lista">${L.map(f=>`<li class="item" style="grid-template-columns:44px minmax(0,1fr)"><span class="hora ${f.st==='recusado'?'erro':f.st==='espera'?'':'bom'}">${S[f.st][0]}</span><span><b>${esc(f.txt||f.tipo)}</b><span class="mudo peq">${S[f.st][1]}, ${new Date(f.criado).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}${f.erro?'. '+esc(f.erro):''}</span></span></li>`).join('')}</ul>`:'<p>Nada enviado ainda. Cada checklist e cada viagem aparece aqui até a operação receber.</p>');},
+ aparelho:()=>topo('Aparelho',SES?'inicio':'codigo')+`<section class="bloco"><h2>Guardado neste aparelho</h2><p id="apEsp" class="mudo">Conferindo o espaço</p><div id="apMapas"></div></section><section class="bloco"><h2>Tela acesa e GPS</h2><p>${navigator.wakeLock?'Este navegador mantém a tela acesa durante a viagem.':'Este navegador não segura a tela acesa: aumente o tempo de tela do aparelho.'}</p><p class="mudo peq">Se a tela apagar ou outro app abrir na frente, o GPS para. O trecho fica marcado como sem registro.</p></section><section class="bloco"><h2>App</h2><p>${esc(APP)}</p>${ATUAL?bt('atualiza','Atualizar o app','p largo',TUR||VG?'disabled':''):''}${ATUAL&&TUR?'<p class="mudo peq">Feche o turno para atualizar.</p>':''}${SES?bt('sincroniza','Buscar linhas novas','largo'):''}${ir('codigo','Trocar de unidade','largo',{novo:1})}${SES?bt('sair','Sair deste aparelho','perigo largo'):''}</section>`,
+ sair:()=>topo('Sair deste aparelho?','aparelho')+`<p>As linhas, as fotos e os mapas são apagados daqui.${pendentes().length?' Os '+pendentes().length+' envios que não saíram continuam guardados.':''}${TUR?' O turno aberto do veículo '+esc(TUR.pre)+' fica sem fechamento.':''}</p><div class="fim">${bt('sairSim','Sair','perigo largo')}${ir('inicio','Ficar','p largo')}</div>`
+};
+
+/* ---------- pedaços ---------- */
+const vItem=(l,t,kind)=>`<button class="item" data-a="ir" data-t="viagem" data-g="${esc(JSON.stringify({rid:t.id,kind}))}"><span class="hora">${esc(t.t0||'')}</span><span><b>${esc(l.cod)}</b><span class="mudo peq">${esc(t.li||'')}</span></span>${dirSelo(t.dir)}</button>`;
+function preNota(r,f){if(!r.pre)return'';if(!f)return(PAC.frota||[]).length?nota('Este prefixo não está na frota da unidade. Confira antes de seguir.'):'';const a=(f.al||[]).map(k=>(checklist().find(c=>c.k===k)||{l:k}).l);return a.length?nota('<b>Em aberto na oficina:</b> '+esc(a.join('; '))+'.'):'';}
+function hodNota(r){const f=frotaDe(r.pre),a=hodAviso(f?f.hod:null,inteiro(r.hod)??NaN);if(!a)return f&&f.hod!=null?`<p class="mudo peq">Última leitura validada: ${nBR(f.hod)} km.</p>`:'';return nota(a.tipo==='menor'?'O número é menor que a última leitura ('+nBR(a.ant)+' km). Confira no painel.':'São mais de 500 km desde a última leitura ('+nBR(a.ant)+' km). Confira no painel.')+`<label class="campo">Se está certo, diga o motivo<select data-r="ab.mot"><option value="">Escolha</option>${MOTIVOS.map(m=>`<option ${m===r.mot?'selected':''}>${m}</option>`).join('')}</select></label>${r.mot==='Outro motivo'?`<label class="campo">Qual?<input data-r="ab.motTx" maxlength="120" value="${esc(r.motTx)}"></label>`:''}`;}
+function ckItem(c){const q=RASC.ab.ck[c.k]||{},b=(v,t,x)=>`<button class="${x}" data-a="ck" data-k="${esc(c.k)}" data-v="${v}" aria-pressed="${q.r===v}"><b>${v}</b>${t}</button>`;return`<fieldset class="ck" id="ck_${esc(c.k)}"><legend>${esc(c.l)}</legend><div class="snx">${b('S','satisfatório','s')}${b('N','não satisfatório','n')}${b('X','não inspecionado','x')}</div>${q.r==='N'?`<label class="campo">O que está errado?<textarea data-ck="${esc(c.k)}" maxlength="300">${esc(q.obs||'')}</textarea></label><div class="fotos">${q.foto?`<img alt="Foto do item" src="${q.foto}">`:''}${bt('ckFoto',q.foto?'Trocar a foto':'Tirar foto','',`data-k="${esc(c.k)}"`)}</div>`:''}${c.val&&q.r&&q.r!=='X'?`<label class="campo">Validade escrita no extintor<input type="month" data-ckv="${esc(c.k)}" value="${esc(q.val||'')}"></label>`:''}</fieldset>`;}
+const REC={ok:['Confere com o GPS','bem'],aten:['Diferença pequena entre hodômetro e GPS',''],conf:['O hodômetro não bate com o GPS. Confira o número','mal'],nc:['','']};
+function recNota(hi,hf){if(hf==null)return'';const R=reconcilia(hi,hf,VG.km.gps,VG.km.cob);if(R.st==='nc')return R.hod==null?'':`<p class="mudo">Rodou ${nBR(R.hod)} km no hodômetro. Sem comparação: o GPS não cobriu a viagem toda.</p>`;return nota(`${REC[R.st][0]}: ${nBR(R.hod)} km no hodômetro, ${nBR(R.gps,1)} km no GPS.`,REC[R.st][1]);}
+function turNota(hf){if(hf==null)return'';const d=hf-TUR.hodIni;if(d<0)return nota('O número é menor que o do começo do turno. Confira no painel.','mal');const f=d-TUR.km;return`<p>Rodou <b>${nBR(d)} km</b> no turno; ${nBR(TUR.km,1)} km em viagens gravadas${f>=1?' e '+nBR(f)+' km fora delas':''}.</p>`+(f<-Math.max(1.5,TUR.km*.03)?nota('O hodômetro andou menos que o GPS das viagens. Confira o número.'):'');}
+let EST=null;
+function estudoDe(a){if(EST&&EST.rid===a.rid&&EST.ext===(a.ext||''))return EST;const{l,t}=viagemDe(a.rid),x=extHoje(t,Date.now()).find(x=>x.k===a.ext),T=preparaViagem(t,PAC,x),u=l.T.find(q=>q.dir!==t.dir&&q.line);return EST={rid:a.rid,ext:a.ext||'',l,T,ini:Date.now(),falas:0,vistos:new Set(),peg:pegadinhas(T,u?preparaViagem(u,PAC):null)};}
+
+/* o que cada tela liga depois de desenhada */
+const LIGA={
+ estudo:async a=>{const E=estudoDe(a),p=E.T.P[a.i];E.vistos.add(a.i);if(!p.f)return;const F=await fotosDe(E.l),e=$('estFoto');if(TL.nome!=='estudo'||TL.arg!==a||!e)return;e.innerHTML=F[p.p]?`<img class="fotop" alt="Foto do ponto ${esc(p.n)}" src="${esc(F[p.p])}">`:'<div class="fotop semf">'+(online()?'Foto não disponível':'A foto vem quando houver internet')+'</div>';},
+ viagem:async a=>{const{l,t}=viagemDe(a.rid),m=(await mapasLe()).find(m=>m.k===t.id+(a.ext?'~'+a.ext:'')),f=await le('fotos:'+l.k),e=$('mapaEst');if(e&&TL.arg===a)e.outerHTML=`<div id="mapaEst">${[[!!m,m?'Mapa guardado ('+nBR(m.bytes/1e6,1)+' MB)':'Mapa não baixado: sem internet aparecem só o trajeto e os pontos'],[!!f,f?'Fotos dos pontos guardadas':'Fotos dos pontos não baixadas'],[true,'Trajeto, horários, manobras e voz guardados']].map(([k,x])=>`<div class="estado"><i class="${k?'bom':''}">${k?'✓':'–'}</i><span>${x}</span></div>`).join('')}</div>`;},
+ voz:()=>{vozLiga().then(()=>{const e=$('vozEst');if(e&&TL.nome==='voz'){e.textContent=Voz.estado().motivo||'';const s=$('vozId'),L=Voz.vozes();if(s&&s.options.length<=1&&L.length)tela('voz');}});},
+ aparelho:async()=>{const st=navigator.storage,p=st&&st.persisted?await st.persisted().catch(()=>false):false,q=st&&st.estimate?await st.estimate().catch(()=>({})):{},L=await mapasLe();if(TL.nome!=='aparelho'||!$('apEsp'))return;$('apEsp').innerHTML=`${q.usage!=null?nBR(q.usage/1e6,1)+' MB em uso. ':''}${p?'O navegador prometeu não apagar estes dados.':'O navegador pode apagar os dados se faltar espaço; instale o app na tela de início e mantenha os envios em dia.'}`;
+  $('apMapas').innerHTML=L.length?`<ul class="lista">${L.sort((a,b)=>b.uso-a.uso).map(m=>`<li class="item" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(m.nome)}</b><span class="mudo peq">mapa de ${nBR(m.bytes/1e6,1)} MB</span></span>${bt('mapaTira','Apagar','',`data-k="${esc(m.k)}"`)}</li>`).join('')}</ul>`:'<p class="mudo peq">Nenhum mapa baixado.</p>';},
+ checklist:()=>{$('ckFoto').addEventListener('change',async e=>{const f=e.target.files[0],k=e.target.dataset.k;e.target.value='';if(!f)return;const q=RASC.ab.ck[k];if(Object.values(RASC.ab.ck).filter(x=>x.foto&&x!==q).length>=6){recado('São no máximo 6 fotos por checklist. Descreva por escrito.',true);return;}try{q.foto=await reduzFoto(f);await guardaRasc();ckRefaz(k);}catch(x){recado('Não consegui ler esta foto. Tire outra.',true);}});}
+};
+function ckRefaz(k){const e=$('ck_'+k);if(e&&TL.nome==='checklist')e.outerHTML=ckItem(checklist().find(c=>c.k===k));}
+
+/* ---------- câmera (só para o QR da unidade) ---------- */
+function cameraFecha(){if(STREAM){STREAM.getTracks().forEach(t=>t.stop());STREAM=null;}const v=$('camera');if(v){v.srcObject=null;v.hidden=true;}}
+async function cameraAbre(){const s=await janela('camera',()=>navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}));if(!s)return;STREAM=s;const v=$('camera');if(!v||andando()){cameraFecha();return;}v.srcObject=s;v.hidden=false;await v.play();const d=new BarcodeDetector({formats:['qr_code']});while(STREAM===s){const r=await d.detect(v).catch(()=>[]);for(const q of r)if(/RS[MC]\d-/.test(q.rawValue)){$('cod').value=q.rawValue;cameraFecha();return ACOES.codigoOk();}await pausa(300);}}
+const seguro=()=>location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+
+/* ---------- ações ---------- */
+Object.assign(ACOES,{
+ ir:e=>tela(e.dataset.t,e.dataset.g?JSON.parse(e.dataset.g):{}),
+ camera:()=>cameraAbre().catch(()=>{cameraFecha();erro('Não consegui abrir a câmera. Cole o código.');}),
+ codigoOk:async()=>{const r=lerCodigo($('cod').value);if(r.erro){erro(r.erro);return;}if(UN&&UN.url!==r.url){if(TUR){erro('Feche o turno antes de trocar de unidade.');return;}if(pendentes().length){erro('Há envios desta unidade que ainda não saíram. Envie ou exporte antes de trocar.');return;}await limpaSessao();}UN={url:r.url};await grava('unidade',UN);tela(SES?'inicio':'entrar');},
+ entrar:async()=>{const mat=$('mat').value.trim(),pin=$('pin').value.trim();if(!mat||!/^\d{4,6}$/.test(pin)){erro('Preencha a matrícula e o PIN.');return;}if(!online()){erro('A primeira entrada precisa de internet.');return;}const x=await srv('mot-auth',{mat,pin,aps:aparelhoNome()});if(!x.ok){erro(x.erro||'Não consegui entrar.');return;}
+  const outro=SES&&SES.mat!==x.mot.mat;if(outro)await limpaSessao();SES={token:x.token,exp:x.exp,at:Date.now(),mat:x.mot.mat,nome:x.mot.nome||'',frente:x.mot.frente||'',trocar:!!x.trocar};ANTIGO=verMenor(APP_VERSION,x.minApp)?x.minApp:'';await grava('sessao',SES);if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});if(SES.trocar){PINT=pin;tela('pin');return;}tela('inicio');await sincroniza(true);enviaFila(true);},
+ pinOk:async()=>{const at=PINT||$('pinA').value.trim(),n=$('pinN').value.trim(),f=pinFraco(n,SES.mat);if(f){erro(f);return;}if(n!==$('pinR').value.trim()){erro('Os dois PIN novos estão diferentes.');return;}if(n===at){erro('O PIN novo precisa ser diferente do atual.');return;}const x=await srv('mot-pin',{pin:at,novo:n});if(!x.ok){erro(x.erro||'Não consegui trocar o PIN.');if(x.invalido||x.vencido)tela('entrar',{msg:x.erro});return;}PINT='';delete SES.trocar;await grava('sessao',SES);recado('PIN guardado');tela('inicio');await sincroniza(true);enviaFila(true);},
+ exportar:()=>exporta(),enviaJa:async()=>{if(!online()){recado('Sem internet agora. Os envios saem sozinhos quando ela voltar.',true);return;}await enviaFila(true);await sincroniza(true);},
+ sincroniza:async()=>{const x=await sincroniza(true);recado(!x?'Sem internet agora.':x.ok?(x.igual?'As linhas já estão em dia.':'Linhas atualizadas.'):x.erro||'Não consegui buscar.',!x||!x.ok);},
+ sair:()=>tela('sair'),sairSim:async()=>{if(online())await srv('mot-sair',{},15);await limpaSessao();tela('entrar');},
+ atualiza:()=>atualizaApp(),
+ /* abertura */
+ prefixo:e=>{RASC.ab.pre=e.dataset.k;rascLogo();tela('abertura');},
+ abre2:()=>{const r=RASC.ab;r.pre=String(r.pre||'').trim().toUpperCase().replace(/[^\w-]/g,'');const h=inteiro(r.hod);if(!r.pre){erro('Diga o prefixo do veículo.');return;}if(h==null){erro('Digite o hodômetro, só os números do painel.');return;}const f=frotaDe(r.pre),a=hodAviso(f?f.hod:null,h);if(a&&(!r.mot||(r.mot==='Outro motivo'&&!r.motTx.trim()))){erro('Confira o hodômetro e escolha o motivo.');return;}if(!String(r.lIni||'').trim()){erro('Diga o local de início.');return;}if(!checklist().length){erro('O checklist ainda não chegou. Conecte à internet uma vez.');return;}gpsLiga();tela('checklist');},
+ ck:e=>{const k=e.dataset.k,q=RASC.ab.ck[k]||(RASC.ab.ck[k]={seg:0}),a=Date.now();/* tempo gasto neste item: do toque anterior até este */q.seg=+((q.seg||0)+(a-ITEM)/1000).toFixed(1);ITEM=a;q.r=e.dataset.v;rascLogo();ckRefaz(k);const b=$('ck_'+k).querySelector('[aria-pressed=true]');if(b)b.focus({preventScroll:true});},
+ ckFoto:e=>janela('foto',()=>{const i=$('ckFoto');i.dataset.k=e.dataset.k;i.click();}),
+ abreEnvia:async()=>{const r=RASC.ab,ck=checklist();for(const k of r.ordem){const c=ck.find(x=>x.k===k),f=ckFalta(c,r.ck[k]);if(f){erro({responder:'Falta marcar: ',obs:'Escreva o que está errado ou tire uma foto: ',val:'Falta a validade: '}[f]+c.l+'.');$('ck_'+k).scrollIntoView({block:'center'});return;}}
+  const fotos=[],h=inteiro(r.hod),f=frotaDe(r.pre),av=hodAviso(f?f.hod:null,h),fim=Date.now(),L=r.ordem.map(k=>{const q=r.ck[k],o={k,r:q.r,obs:q.r==='N'?String(q.obs||'').trim():'',seg:q.seg};if(q.r==='N'&&q.foto){o.foto=fotos.length;fotos.push(q.foto);}if(q.val&&q.r!=='X')o.val=q.val;return o;}),oc=new Set(ck.map(c=>c.k));
+  const d={v:1,id:r.id,kind:'operacao',tipo:'abertura',turno:r.id,mat:SES.mat,ap:AP,app:APP_VERSION,pk:PAC.rev,ini:isoDe(r.ini),fim:isoDe(fim),pre:r.pre,hodIni:h,hodAviso:av?{...av,motivo:r.mot==='Outro motivo'?r.motTx.trim():r.mot}:null,lIni:r.lIni.trim(),ck:L.filter(c=>oc.has(c.k)),ckSeg:Math.round((fim-r.t0)/1000),ordem:r.ordem};
+  await poeFila(d,{fotos,txt:'Checklist do veículo '+r.pre});TUR={id:r.id,pre:r.pre,hodIni:h,hod:h,ini:r.ini,viagens:[],km:0};await grava('turno',TUR);await prefMuda({ultimos:[r.pre,...PREF.ultimos.filter(x=>x!==r.pre)].slice(0,5),local:r.lIni.trim()});delete RASC.ab;await guardaRasc();tela('aberto2',{n:L.filter(c=>c.r==='N').length});},
+ /* viagem */
+ extensao:e=>tela('viagem',{...TL.arg,ext:e.dataset.k}),
+ prefModo:async e=>{await prefMuda({modo:e.dataset.k});marca(e);},prefVoz:async e=>{await prefMuda({voz:e.dataset.k});marca(e);vozLiga();},prefTema:async e=>{await prefMuda({tema:e.dataset.k});marca(e);tema();},prefVolante:async e=>{await prefMuda({volante:!!e.dataset.k});marca(e);},
+ mapaBaixa:async e=>{const a=TL.arg,{l,t}=viagemDe(a.rid),x=extHoje(t,Date.now()).find(x=>x.k===a.ext),T=preparaViagem(t,PAC,x);try{fotosDe(l);const r=await mapaBaixa(t.id+(a.ext?'~'+a.ext:''),l.cod+', '+t.dir,T.G,(n,q)=>{e.textContent='Baixando '+Math.round(n/q*100)+'%';});recado('Mapa guardado: '+nBR(r.bytes/1e6,1)+' MB');}catch(x){recado(x.message||'Não consegui baixar o mapa.',true);}if(TL.arg===a)tela('viagem',a);},
+ mapaTira:async e=>{await mapaTira(e.dataset.k);tela('aparelho');},
+ viagemIni:async()=>{const a=TL.arg,{l,t}=viagemDe(a.rid),tr=a.kind==='treino',h=tr?null:inteiro($('hodV').value);if(!tr){if(!TUR){tela('abertura');return;}if(h==null){erro('Digite o hodômetro antes de sair.');return;}if(TUR.hod!=null&&h<TUR.hod&&a.visto!==h){a.visto=h;erro('O número é menor que a última leitura do turno ('+nBR(TUR.hod)+' km). Se está certo, toque de novo em iniciar.');return;}}if(!navigator.geolocation){erro('Este aparelho não tem GPS no navegador.');return;}
+  const x=extHoje(t,Date.now()).find(x=>x.k===a.ext);if(GPS.erro)gpsSolta();await viagemInicia({l,t,ext:x,kind:tr?'treino':'operacao',hodIni:h});if(TELA.erro||!navigator.wakeLock)recado(TELA.erro||'Este navegador não segura a tela acesa. Aumente o tempo de tela do aparelho.',true);},
+ ocDepois:e=>{VG.V.oc.push({k:e.dataset.k,at:isoDe(VG.fim),ll:null,obs:''});salvaVG(true);tela('fimviagem');},
+ viagemEnvia:async()=>{const h=inteiro(RASC.fv&&RASC.fv.hod);delete RASC.fv;await guardaRasc();await viagemEnvia(h);if(SES){tela('inicio');recado('Viagem guardada. O envio sai sozinho.');}},
+ turnoFecha:async()=>{const r=RASC.fc,h=inteiro(r.hod);if(h==null){erro('Digite o hodômetro final.');return;}if(h<TUR.hodIni&&r.visto!==h){r.visto=h;erro('O número é menor que o do começo do turno. Se está certo, toque de novo em fechar.');return;}const a=Date.now();
+  await poeFila({v:1,id:novoId(a,crypto.randomUUID()),kind:'operacao',tipo:'fechamento',turno:TUR.id,mat:SES.mat,ap:AP,app:APP_VERSION,pk:PAC?PAC.rev:'',ini:isoDe(TUR.ini),fim:isoDe(a),pre:TUR.pre,hodFim:h,lFim:String(r.lFim||'').trim(),viagens:TUR.viagens,obs:String(r.obs||'').trim()},{txt:'Fechamento do veículo '+TUR.pre,espera:Math.random()*90e3});TUR=null;delete RASC.fc;await grava('turno');await guardaRasc();tela('inicio');recado('Turno fechado. O envio sai sozinho.');atualizaSePode();},
+ /* treino */
+ estAnda:e=>tela('estudo',{...TL.arg,i:TL.arg.i+ +e.dataset.n}),
+ estOuve:async()=>{const E=estudoDe(TL.arg),p=E.T.P[TL.arg.i],G=E.peg.filter(x=>x.i===TL.arg.i&&x.k!=='ponto');E.falas++;await Voz.iniciar({pref:{on:true,voz:PREF.vozId,vol:PREF.vol,vel:PREF.vel}});Voz.calar();if(Voz.estado().st!=='pronta')recado(Voz.estado().motivo,true);Voz.falar('Ponto '+(TL.arg.i+1)+': '+p.n+'.'+(p.r?' '+p.r+'.':''),{prio:2});if(p.dica)Voz.falar(p.dica,{prio:2});for(const x of G)Voz.falar(x.t,{prio:3});},
+ rua:()=>{const p=estudoDe(TL.arg).T.P[TL.arg.i];janela('fora',()=>window.open('https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+p.lat+','+p.lon,'_blank','noopener,noreferrer'));},
+ estFim:async()=>{const a=TL.arg,E=estudoDe(a),T=E.T,ag=Date.now();await poeFila({v:1,id:novoId(ag,crypto.randomUUID()),kind:'treino',tipo:'treino',turno:TUR?TUR.id:'',mat:SES.mat,ap:AP,app:APP_VERSION,pk:PAC.rev,ini:isoDe(E.ini),fim:isoDe(ag),rid:T.id,linha:E.l.k,dir:T.dir,dia:diaDe(ag),fase:'estudo',dominio:null,rever:[],vistos:E.vistos.size,auxilio:{falas:E.falas}},{txt:'Estudo '+E.l.cod+', '+T.dir,espera:Math.random()*90e3});EST=null;tela('estudado',{rid:a.rid,ext:a.ext,n:T.P.length});},
+ /* voz */
+ vozTesta:async()=>{await prefMuda({vozId:$('vozId').value,vol:$('vozVol').value/100,vel:$('vozVel').value/100});await vozLiga();const ok=Voz.testar(PREF.vozId);$('vozEst').textContent=ok?'Tocando a frase de teste.':'Não há voz em português neste aparelho. Ficam os sons e o texto. Baixe a voz em Configurações do Android, em Conversão de texto em voz.';},
+ volanteTesta:async e=>{const o=$('volEst');let foi=false;const ok=await volanteLiga(()=>{foi=true;});if(!ok){o.textContent='Este navegador não entrega o botão ao app.';return;}for(let i=10;i>0&&!foi;i--){o.textContent='Aperte agora o botão de tocar no volante ou no fone: '+i;await pausa(1000);}volanteDesliga();if(foi)await prefMuda({volante:true});if(TL.nome==='voz'){tela('voz');$('volEst').textContent=foi?'Funcionou. O botão do volante está ligado.':'O botão não chegou ao app neste aparelho.';}}
+});
+const marca=e=>{for(const b of e.parentElement.children)b.setAttribute('aria-pressed',String(b===e));};
+function aparelhoNome(){const u=navigator.userAgent,m=/Android[^;]*;\s*([^;)]+)/.exec(u);return(m?m[1].replace(/ Build.*/,''):/iPhone|iPad/.exec(u)?.[0]||(navigator.platform||'Navegador')).slice(0,40);}
+
+/* ---------- versão nova: só parado e sem turno aberto ---------- */
+let ATUAL=false,TROCA=false;
+async function atualizaApp(){if(andando()||TUR||VG||await le('turno')||await le('viagem')||!REG||!REG.waiting)return false;TROCA=true;REG.waiting.postMessage({tipo:'ativar'});return true;}
+/* sozinha, só com a pessoa na tela de entrada ou no início, sem rascunho aberto */
+function atualizaSePode(){if(ATUAL&&!RASC.ab&&['inicio','entrar','codigo'].includes(TL.nome))return atualizaApp();return false;}
+async function swLiga(){if(!navigator.serviceWorker||!seguro())return;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(TROCA&&!VG&&!TUR)location.reload();});
+ try{REG=await navigator.serviceWorker.register('sw.js',{scope:'./',updateViaCache:'none'});}catch(e){}if(!REG)return;
+ const v=()=>{if(REG.waiting&&navigator.serviceWorker.controller){ATUAL=true;pinta();atualizaSePode();}};v();REG.addEventListener('updatefound',()=>{const n=REG.installing;if(n)n.addEventListener('statechange',()=>{if(n.state==='installed')v();});});}
+
+/* ---------- eventos ---------- */
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled||!telaPode(b.dataset.a))return;const f=ACOES[b.dataset.a];if(!f)return;const r=f(b);if(r&&r.then){/* um toque só: o botão espera a resposta */b.disabled=true;b.setAttribute('aria-busy','true');try{await r;}catch(x){recado('Algo deu errado: '+(x&&x.message||x),true);}finally{b.disabled=false;b.removeAttribute('aria-busy');}}});
+document.addEventListener('input',e=>{const t=e.target,d=t.dataset;if(d.r){const[a,c]=d.r.split('.');if(RASC[a])RASC[a][c]=t.value;}else if(d.ck)RASC.ab.ck[d.ck].obs=t.value;else if(d.ckv)RASC.ab.ck[d.ckv].val=t.value;else if(d.oc){VG.V.oc[+d.oc].obs=t.value;salvaVG();return;}else return;rascLogo();
+ if(d.r==='ab.pre'||d.r==='ab.hod'){const r=RASC.ab,f=frotaDe(String(r.pre).trim().toUpperCase());$('preNota').innerHTML=preNota(r,f);$('hodNota').innerHTML=hodNota({...r,pre:String(r.pre).trim().toUpperCase()});}
+ else if(d.r==='ab.mot')$('hodNota').innerHTML=hodNota({...RASC.ab,pre:String(RASC.ab.pre).trim().toUpperCase()});else if(d.r==='fv.hod')$('recNota').innerHTML=recNota(VG.hodIni,inteiro(t.value));else if(d.r==='fc.hod')$('turNota').innerHTML=turNota(inteiro(t.value));});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){const b=$('tela').querySelector('.bt.p');if(b){e.preventDefault();b.dispatchEvent(new MouseEvent('click',{bubbles:true}));}}});
+/* o botão voltar do aparelho não pode fechar o app no meio da viagem */
+window.addEventListener('popstate',()=>{history.pushState({rsm:1},'');const b=$('tela').querySelector('.volta');if(!VG&&b&&telaPode('ir'))ACOES.ir(b);});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(VG&&!VG.fim){VG.V.oculto=true;salvaVG(true);}guardaRasc();return;}
+ trava(travaPasso(TRV,{volta:true},Date.now()));if(VG&&!VG.fim){acende();if(GPS.id!=null){gpsSolta();gpsLiga();}}enviaFila();sincroniza();});
+window.addEventListener('online',()=>{enviaFila();sincroniza();pinta();});window.addEventListener('offline',()=>pinta());
+/* relógio do app: percebe GPS mudo, tenta a fila e cuida do tema */
+let TIC=0;
+function tique(){TIC++;trava(travaPasso(TRV,null,Date.now()));if(VG&&!VG.fim)cabPinta();if(TIC%5===0)enviaFila();if(TIC%60===0)tema();if(TIC%600===0){sincroniza();if(REG)REG.update().catch(()=>{});}}
+
+async function abre(){document.body.dataset.trava='0';
+ /* uma janela só: duas ao mesmo tempo disputariam a viagem e a fila */
+ if(navigator.locks){const t=setTimeout(()=>tela('aberto'),1500);await new Promise(ok=>navigator.locks.request('rsm-app',()=>{ok();return new Promise(()=>{});}));clearTimeout(t);}
+ let x;try{[UN,AP,SES,PAC,TUR,x,RASC]=await Promise.all(['unidade','aparelho','sessao','pacote','turno','viagem','rasc'].map(le));Object.assign(PREF,await le('pref'));FILA=await bdOp('fila','readonly',s=>s.getAll());}catch(e){$('tela').innerHTML=topo('O aparelho não deixou guardar dados')+nota('Saia do modo anônimo ou libere espaço, e abra o app de novo.','mal');return;}
+ RASC=RASC||{};if(!AP){AP=crypto.randomUUID();await grava('aparelho',AP);}await podaFila();
+ const q=location.search,c=q.includes('u=')?q:'';history.replaceState({rsm:0},'',location.pathname);history.pushState({rsm:1},'');setInterval(tique,1000);swLiga();
+ if(x){VG=x;VG.T=await le('viagemT');if(!VG.T){VG=null;await grava('viagem');}}tema();
+ if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')gpsLiga();}).catch(()=>{});
+ if(VG&&VG.fim){if(treino())await treinoFecha();else tela('fimviagem');return;}
+ /* viagem esquecida aberta há mais de 4 h sem GPS: fecha na última leitura, sem inventar horário */
+ if(VG){const u=VG.V.u?VG.V.u.t:VG.ini;if(Date.now()-u>4*3600e3)await viagemEncerra(u);else cabineAbre(true);return;}
+ if(c){const r=lerCodigo(c);if(r.erro||!UN||UN.url!==r.url){tela('codigo',{cod:c.replace(/^.*[?&]u=([^&]*).*$/,(m,v)=>decodeURIComponent(v)),novo:UN?1:0});if(r.erro)erro(r.erro);else if(!UN)await ACOES.codigoOk();return;}}
+ tela(!UN?'codigo':!SES?'entrar':SES.trocar?'pin':'inicio');sincroniza();enviaFila();}
+abre();
+</script>
+</body>
+</html>
