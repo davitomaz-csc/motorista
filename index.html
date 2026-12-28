@@ -401,7 +401,7 @@ const esperaMs=n=>Math.min(1800e3,30e3*2**Math.max(0,n-1));
 'use strict';
 /* ===================== App do motorista · base =====================
  Banco do aparelho, sessão, pacote, fila de envio, GPS, trava, tela acesa e tema. A conversa é só com o /exec da unidade. */
-const APP_VERSION='1.0.0',APP='Estúdio de Rotas Motorista '+APP_VERSION+' · by Davi';
+const APP_VERSION='1.0.1',APP='Estúdio de Rotas Motorista '+APP_VERSION+' · by Davi';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nBR=(v,d=0)=>(+v||0).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -589,8 +589,10 @@ const treino=()=>VG&&VG.kind==='treino';
 async function viagemInicia({l,t,ext,kind,hodIni}){const ini=Date.now(),T=preparaViagem(t,PAC,ext),t0=hMin(T.t0);
  /* dia da viagem = dia do horário programado: quem sai 23:58 para a viagem de 00:05 está na viagem do dia seguinte */
  const dia=diaDe(t0==null?ini:ini-difMin(minDe(ini),t0)*60e3);
- VG={v:1,id:novoId(ini,crypto.randomUUID()),kind,ini,dia,mat:SES.mat,pk:PAC.rev,turno:TUR?TUR.id:'',pre:TUR?TUR.pre:'',lk:l.k,cod:l.cod,fr:l.fr||'',tl:l.tl||'',hodIni:hodIni==null?null:hodIni,cfg:{raio:+PAC.cfg.raio||50,desvio:+PAC.cfg.desvio||100},falas:0,V:viagemNova(T,ini)};
- await grava('viagemT',T);await grava('viagem',VG);VG.T=T;Object.assign(M,{falhou:'',leve:false});mapaUsa(t.id);cabineAbre(false);}
+ await grava('viagemT',T);
+ /* a viagem só passa a existir com o trajeto dentro e a cabine aberta: o relógio e o GPS batem entre uma gravação e outra */
+ VG={v:1,id:novoId(ini,crypto.randomUUID()),kind,ini,dia,mat:SES.mat,pk:PAC.rev,turno:TUR?TUR.id:'',pre:TUR?TUR.pre:'',lk:l.k,cod:l.cod,fr:l.fr||'',tl:l.tl||'',hodIni:hodIni==null?null:hodIni,cfg:{raio:+PAC.cfg.raio||50,desvio:+PAC.cfg.desvio||100},falas:0,V:viagemNova(T,ini),T};
+ Object.assign(M,{falhou:'',leve:false});mapaUsa(t.id);cabineAbre(false);await salvaVG(true);}
 /* volta = o app foi fechado ou recarregado com a viagem aberta: nasce travado até provar que está parado (§4.3) */
 function cabineAbre(volta){document.body.dataset.viagem='1';Object.assign(GUIA,{G:null,man:[],s:0,and:0,em:0,pede:false});VZ={};TRV=travaNova(Date.now(),true);if(volta){VG.V.oculto=true;trava(travaPasso(TRV,{volta:true},Date.now()));}
  $('tela').hidden=true;$('cabine').hidden=false;gpsLiga();acende();vozLiga();cabModo();cabPinta();cabAcoes();if(GPS.u&&!volta&&Date.now()-GPS.u.t<5000)viagemLeu(GPS.u);if(PREF.volante)volanteLiga(resumoFalado);
@@ -853,7 +855,7 @@ async function abre(){document.body.dataset.trava='0';
  let x;try{[UN,AP,SES,PAC,TUR,x,RASC]=await Promise.all(['unidade','aparelho','sessao','pacote','turno','viagem','rasc'].map(le));Object.assign(PREF,await le('pref'));FILA=await bdOp('fila','readonly',s=>s.getAll());}catch(e){$('tela').innerHTML=topo('O aparelho não deixou guardar dados')+nota('Saia do modo anônimo ou libere espaço, e abra o app de novo.','mal');return;}
  RASC=RASC||{};if(!AP){AP=crypto.randomUUID();await grava('aparelho',AP);}await podaFila();
  const q=location.search,c=q.includes('u=')?q:'';history.replaceState({rsm:0},'',location.pathname);history.pushState({rsm:1},'');setInterval(tique,1000);swLiga();
- if(x){VG=x;VG.T=await le('viagemT');if(!VG.T){VG=null;await grava('viagem');}}tema();
+ if(x){const T=await le('viagemT');if(T)VG={...x,T};else await grava('viagem');}tema();
  if(navigator.permissions)navigator.permissions.query({name:'geolocation'}).then(p=>{if(p.state==='granted')gpsLiga();}).catch(()=>{});
  if(VG&&VG.fim){if(treino())await treinoFecha();else tela('fimviagem');return;}
  /* viagem esquecida aberta há mais de 4 h sem GPS: fecha na última leitura, sem inventar horário */
